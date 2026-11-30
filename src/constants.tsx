@@ -446,7 +446,7 @@ export const APP_VERSION = '2.2.0';
 
 export const CHANGELOG = {
   version: APP_VERSION,
-  features: ["Cari ekstresinde müşteri bakiyesi ve Tahsilat al düğmesi başlıkta görünür. Dönem tek menüden seçilir. Tahsilat kaydedilmeden önce kalan bakiye gösterilir."],
+  features: ["Cari ekstresinde müşteri bakiyesi ve Tahsilat al düğmesi başlıkta görünür. Dönem tek menüden seçilir. Tahsilat kaydedilmeden önce kalan bakiye gösterilir.", "Canlı ekstre paylaşımı açıldığında müşteri bağlantı ve PIN ile yalnızca kendi hareketlerini izleyebilir. Paylaşım kapatılabilir veya yenilenebilir."],
   fixes: []
 };
 
@@ -687,7 +687,7 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
-  { version: "2.2.0", date: "30.11.2026", changes: ["Cari ekstresinde müşteri bakiyesi ve Tahsilat al düğmesi başlıkta görünür. Dönem tek menüden seçilir. Tahsilat kaydedilmeden önce kalan bakiye gösterilir."] },
+  { version: "2.2.0", date: "30.11.2026", changes: ["Cari ekstresinde müşteri bakiyesi ve Tahsilat al düğmesi başlıkta görünür. Dönem tek menüden seçilir. Tahsilat kaydedilmeden önce kalan bakiye gösterilir.", "Canlı ekstre paylaşımı açıldığında müşteri bağlantı ve PIN ile yalnızca kendi hareketlerini izleyebilir. Paylaşım kapatılabilir veya yenilenebilir."] },
   { version: "2.1.0", date: "30.11.2026", changes: [
     "Özet ve detaylı ekstre son bir ayın tarihleriyle açılır. Önceki dönem bakiyesi devreder. PDF seçilen tarih aralığını kullanır. Tüm hareketler düğmesi geçmişi açar.",
     "Cari ekstresinde ürün, açıklama veya evrak numarası aranabilir. İşlem türü filtresi ve vurgulanan eşleşmeler hareketi bulmayı kolaylaştırır. İşlem ve not paneli tek dokunuşla açılır veya kapanır.",

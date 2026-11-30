@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { ShareControls } from '../sharing/ShareControls';
 import { QuickCollectionSheet } from './QuickCollectionSheet';
 import { useBalancePrivacy, MASKED_AMOUNT } from './useBalancePrivacy';
 import { Eye, EyeOff } from 'lucide-react';
@@ -84,6 +85,7 @@ export function LedgerDrawer({
     if (panelOpen && window.matchMedia('(max-width: 1279px)').matches) panelRef.current?.scrollIntoView({ block: 'start' });
   }, [panelOpen]);
   const [period, setPeriod] = useState('month');
+  const [sharing, setSharing] = useState(false);
   const [collecting, setCollecting] = useState(false);
   const [collectionSaved, setCollectionSaved] = useState(false);
   const privacy = useBalancePrivacy();
@@ -586,6 +588,7 @@ export function LedgerDrawer({
                   <button aria-label={balanceHidden ? 'Bakiyeyi göster' : 'Bakiyeyi gizle'} onClick={() => privacy.toggleOne(currentCari.id)}>{balanceHidden ? <Eye size={16} /> : <EyeOff size={16} />}</button>
                 </div>
                 <button className="mt-2 rounded-lg bg-teal-600 px-4 py-2 text-sm font-bold text-white hidden-print" onClick={() => { setCollectionSaved(false); setCollecting(true); }}>Tahsilat al</button>
+                {(!isSecurityActive || userRole === "admin") && <button className="ml-2 border rounded-lg px-3 py-2 text-sm hidden-print" onClick={() => setSharing(true)}>Müşteriyle paylaş</button>}
                 {collectionSaved && <span role="status" className="ml-2 text-xs">Tahsilat kaydedildi.</span>}
                 <div className="flex items-center gap-2 mt-4 hidden-print">
                   <button
@@ -1199,6 +1202,7 @@ export function LedgerDrawer({
           </div>}
         </div>
       </div>
+      {sharing && <ShareControls cariId={currentCari.id} name={currentCari.name} onClose={() => setSharing(false)} />}
       {collecting && <QuickCollectionSheet cari={currentCari} balance={currentNetBalance} hidden={balanceHidden} accounts={bankAccounts}
         onClose={() => setCollecting(false)} onSaved={() => { setCollecting(false); setCollectionSaved(true); }} />}
       {isStatementPdfOpen && (
