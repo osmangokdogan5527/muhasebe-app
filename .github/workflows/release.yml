@@ -38,7 +38,12 @@ jobs:
           if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "$VERSION sürümü zaten var; yeni taslak açılmadı."
           else
-            gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --draft --title "$VERSION" --notes "Storm Ön Muhasebe $VERSION" --target "$GITHUB_SHA"
+            NOTES_FILE="docs/releases/${VERSION#v}.md"
+            NOTES=(--notes "Storm Ön Muhasebe $VERSION")
+            if [[ -f "$NOTES_FILE" ]]; then
+              NOTES=(--notes-file "$NOTES_FILE")
+            fi
+            gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --draft --title "$VERSION" "${NOTES[@]}" --target "$GITHUB_SHA"
             echo "$VERSION taslağı açıldı."
           fi
 
