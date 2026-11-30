@@ -442,13 +442,16 @@ export const StormLogo = ({
   );
 };
 
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.1.0';
 
 export const CHANGELOG = {
   version: APP_VERSION,
   features: [
-    "Cari Hesaplar ekranında müşteriye tıklayınca özet ve detaylı ekstre uygulama penceresinin tamamında açılır."
-  ],
+    "Özet ve detaylı ekstre son bir ayın tarihleriyle açılır. Önceki dönem bakiyesi devreder. PDF seçilen tarih aralığını kullanır. Tüm hareketler düğmesi geçmişi açar.",
+    "Cari ekstresinde ürün, açıklama veya evrak numarası aranabilir. İşlem türü filtresi ve vurgulanan eşleşmeler hareketi bulmayı kolaylaştırır. İşlem ve not paneli tek dokunuşla açılır veya kapanır.",
+    "Her müşteri için isteğe bağlı tahsilat sözü kaydedilebilir ve bir tahsilatla eşleştirilebilir. Hatırlatma varsayılan olarak kapalıdır. Açıldığında söz tarihinde ana ekranda bir kez görünür.",
+    "POS aktarımında karttan çekilen ve bankaya yatan tutardan kesinti ve oran hesaplanır. İşlem kuru değiştirilebilir ve taksit sayısı girilebilir. Detaylarda anlaşılan oran ile gerçekleşen kesinti karşılaştırılabilir."
+],
   fixes: []
 };
 
@@ -689,6 +692,12 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
+  { version: "2.1.0", date: "30.11.2026", changes: [
+    "Özet ve detaylı ekstre son bir ayın tarihleriyle açılır. Önceki dönem bakiyesi devreder. PDF seçilen tarih aralığını kullanır. Tüm hareketler düğmesi geçmişi açar.",
+    "Cari ekstresinde ürün, açıklama veya evrak numarası aranabilir. İşlem türü filtresi ve vurgulanan eşleşmeler hareketi bulmayı kolaylaştırır. İşlem ve not paneli tek dokunuşla açılır veya kapanır.",
+    "Her müşteri için isteğe bağlı tahsilat sözü kaydedilebilir ve bir tahsilatla eşleştirilebilir. Hatırlatma varsayılan olarak kapalıdır. Açıldığında söz tarihinde ana ekranda bir kez görünür.",
+    "POS aktarımında karttan çekilen ve bankaya yatan tutardan kesinti ve oran hesaplanır. İşlem kuru değiştirilebilir ve taksit sayısı girilebilir. Detaylarda anlaşılan oran ile gerçekleşen kesinti karşılaştırılabilir."
+] },
   {
     version: "2.0.0",
     date: "30.11.2026",

@@ -51,9 +51,12 @@ export const TransferModal: React.FC<TransferModalProps> = ({ accounts, balances
   const to = usable.find((a) => a.id === toId);
 
   const [amountText, setAmountText] = useState('');
-  const [feeMode, setFeeMode] = useState<FeeMode>('percent');
+  const [feeMode, setFeeMode] = useState<FeeMode>('net');
   const [feeText, setFeeText] = useState('');
-  const [rateText, setRateText] = useState('');
+  const [rateOverride, setRateOverride] = useState('');
+  const [contractRate, setContractRate] = useState('');
+  const [details, setDetails] = useState(false);
+  const [installments, setInstallments] = useState('');
   const [date, setDate] = useState(getTodayISO());
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -83,8 +86,7 @@ export const TransferModal: React.FC<TransferModalProps> = ({ accounts, balances
     if (mode === 'pos') {
       nextTo = list.find((a) => a.id === from.linkedBankAccountId)?.id || list.find((a) => a.id === primaryAccountId(accounts, 'bank'))?.id || list[0]?.id || '';
       setAmountText(fromBalance > 0 ? amountToInput(fromBalance) : '');
-      setFeeMode('percent');
-      setFeeText(from.lastCommissionRate ? amountToInput(from.lastCommissionRate) : '');
+      setFeeMode('net');
     } else if (!nextTo) {
       const preferred = mode === 'withdraw' ? primaryAccountId(accounts, 'cash') : primaryAccountId(accounts, 'bank');
       // Hesaplar arasında önce başka bir banka hesabı önerilir (bankadan bankaya en sık işlem)
@@ -92,19 +94,20 @@ export const TransferModal: React.FC<TransferModalProps> = ({ accounts, balances
         || (mode === 'between' ? list.find((a) => a.type === 'banka')?.id : undefined)
         || list[0]?.id || '';
     }
+    setFeeText('');
+    setDetails(false);
+    setContractRate('');
+    setInstallments('');
     setToId(nextTo);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromId, mode]);
 
   const crossCurrency = !!(from && to && from.currency !== to.currency);
-  useEffect(() => {
-    if (!crossCurrency || !from || !to) { setRateText(''); return; }
-    const rate = convertWithRates(1, from.currency, to.currency, fxRates);
-    setRateText(rate > 0 ? String(Math.round(rate * 10000) / 10000).replace('.', ',') : '');
-  }, [crossCurrency, from?.currency, to?.currency, fxRates]); // eslint-disable-line react-hooks/exhaustive-deps
-
+  const referenceRate = crossCurrency && from && to ? convertWithRates(1, from.currency, to.currency, fxRates) : 1;
+  const rateText = rateOverride || (referenceRate > 0 ? String(Number(referenceRate.toFixed(6))).replace('.', ',') : '');
+  useEffect(() => { setRateOverride(''); }, [fromId, toId]);
   const amountOut = parseAmountInput(amountText);
-  const rate = crossCurrency ? parseAmountInput(rateText) : 1;
+  const rate = crossCurrency ? Number(rateText.replace(',', '.')) : 1;
   const grossIn = roundMoney(amountOut * (rate || 0));
 
   // Komisyon / masraf
@@ -132,8 +135,9 @@ export const TransferModal: React.FC<TransferModalProps> = ({ accounts, balances
   const validate = (): string | null => {
     if (!from || !to) return 'Gönderen ve alan hesabı seçin.';
     if (!(amountOut > 0)) return 'Tutarı yazın.';
-    if (crossCurrency && !(rate > 0)) return 'Kuru yazın.';
-    if (mode === 'pos' && crossCurrency) return 'POS ve banka hesabı aynı para biriminde olmalıdır.';
+    if (mode === 'pos' && installments && (!Number.isInteger(Number(installments)) || Number(installments) < 1)) return 'Taksit sayısını kontrol edin.';
+    if (crossCurrency && (!Number.isFinite(rate) || !(rate > 0))) return 'Kuru yazın.';
+    if (mode === 'pos' && feeMode === 'net' && !(feeValue > 0)) return 'Bankaya yatan net tutarı yazın.';
     if (fee < 0 || (mode === 'pos' && fee >= grossIn)) return 'Komisyon tutarı geçersiz.';
     return null;
   };
@@ -147,7 +151,8 @@ export const TransferModal: React.FC<TransferModalProps> = ({ accounts, balances
     try {
       const fromName = accountDisplayName(from);
       const toName = accountDisplayName(to);
-      const description = note.trim() || (mode === 'pos' ? `POS aktarımı: ${fromName} → ${toName}` : `${fromName} → ${toName}`);
+      const baseDescription = note.trim() || (mode === 'pos' ? `POS aktarımı: ${fromName} → ${toName}` : `${fromName} → ${toName}`);
+      const description = mode === 'pos' && installments ? baseDescription + ' · ' + installments + ' taksit' : baseDescription;
       const feeEntry = fee > 0
         ? (mode === 'pos'
           ? { accountId: to.id, kind: KIND_OF_TYPE[to.type], amount: fee, currency: to.currency, title: `POS komisyonu · ${fromName}`, category: 'Banka/POS Komisyonu' as const }
@@ -247,7 +252,7 @@ export const TransferModal: React.FC<TransferModalProps> = ({ accounts, balances
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
         <AmountField
           id="transfer-amount"
-          label={mode === 'pos' ? "POS'tan çıkan" : 'Tutar'}
+          label={mode === 'pos' ? 'Karttan çekilen' : 'Tutar'}
           value={amountText}
           onChange={setAmountText}
           currency={from?.currency}
@@ -259,9 +264,10 @@ export const TransferModal: React.FC<TransferModalProps> = ({ accounts, balances
         {mode === 'pos' ? (
           <div>
             <span className={`${fieldLabel} flex items-center justify-between`}>
-              <span>Komisyon</span>
-              <span className="inline-flex rounded-lg bg-white/5 border border-white/10 p-0.5 normal-case tracking-normal">
-                {([['percent', '%'], ['amount', '₺'], ['net', 'Bankaya geçen']] as [FeeMode, string][]).map(([m, label]) => (
+              <span>{feeMode === 'net' ? 'Bankaya yatan net tutar' : 'Komisyon'}</span>
+              <button type="button" className="underline" aria-expanded={details} onClick={() => setDetails(!details)}>Detaylar</button>
+              {details && <span className="inline-flex flex-wrap rounded-lg bg-white/5 border border-white/10 p-0.5 normal-case tracking-normal">
+                {([['percent', '%'], ['amount', to?.currency || 'TRY'], ['net', 'Bankaya geçen']] as [FeeMode, string][]).map(([m, label]) => (
                   <button
                     key={m}
                     type="button"
@@ -276,10 +282,10 @@ export const TransferModal: React.FC<TransferModalProps> = ({ accounts, balances
                     {label}
                   </button>
                 ))}
-              </span>
+              </span>}
             </span>
             <span className="flex items-center gap-2 px-3 py-2 bg-white/5 border border-white/10 rounded-xl focus-within:border-teal-500">
-              <span className="text-lg font-bold text-white/50">{feeMode === 'percent' ? '%' : '₺'}</span>
+              <span className="text-lg font-bold text-white/50">{feeMode === 'percent' ? '%' : to?.currency}</span>
               <input
                 id="transfer-fee"
                 inputMode="decimal"
@@ -290,27 +296,35 @@ export const TransferModal: React.FC<TransferModalProps> = ({ accounts, balances
                 placeholder={feeMode === 'percent' ? '2' : '0,00'}
               />
             </span>
-            <span className="block mt-1 text-[11px] text-white/50">{from?.lastCommissionRate ? `Son kullanılan oran: %${String(from.lastCommissionRate).replace('.', ',')}` : 'Komisyon yoksa boş bırakın.'}</span>
+            <span className="block mt-1 text-[11px] text-white/50">{from?.lastCommissionRate ? `Son kullanılan oran: %${String(from.lastCommissionRate).replace('.', ',')}` : ''}</span>
           </div>
         ) : (
           <AmountField id="transfer-fee" label="Havale / EFT masrafı (isteğe bağlı)" value={feeText} onChange={setFeeText} currency={from?.currency} hint="Masraf gider olarak yazılır." />
         )}
       </div>
 
-      {crossCurrency && mode !== 'pos' && (
+      {mode === 'pos' && details && <label className="block mt-3 text-xs">Taksit sayısı (isteğe bağlı)
+        <input className={fieldInput} type="number" min="1" step="1" value={installments} onChange={e => setInstallments(e.target.value)} />
+      </label>}
+      {mode === 'pos' && details && <label className="block mt-3 text-xs">Anlaşılan oran (%) · isteğe bağlı
+        <input className={fieldInput} type="number" min="0" max="100" step="any" value={contractRate} onChange={e => setContractRate(e.target.value)} />
+        {contractRate !== '' && Number(contractRate) >= 0 && Number(contractRate) <= 100 && feeText && grossIn > 0 && <span>Anlaşmaya göre kesinti farkı: {formatMoney(fee - roundMoney(grossIn * Number(contractRate) / 100), to?.currency)}</span>}
+      </label>}
+      {crossCurrency && (
         <div className="mt-3 grid grid-cols-2 gap-3">
           <label className="block">
             <span className={fieldLabel}>Kur (1 {from?.currency} = ? {to?.currency})</span>
-            <input id="transfer-rate" inputMode="decimal" className={fieldInput} value={rateText} onChange={(e) => setRateText(e.target.value.replace(/[^0-9.,]/g, ''))} />
+            <input id="transfer-rate" inputMode="decimal" className={fieldInput} value={rateText} onChange={(e) => setRateOverride(e.target.value.replace(/[^0-9.,]/g, ''))} />
           </label>
           <div>
-            <span className={fieldLabel}>Hesaba geçen</span>
+            <span className={fieldLabel}>Kurla çevrilen brüt tutar</span>
             <div className="px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm font-extrabold text-white tabular-nums">{formatMoney(grossIn, to?.currency)}</div>
+            {mode === 'pos' && rateOverride && <small>Referans kura göre fark: {formatMoney(grossIn - roundMoney(amountOut * referenceRate), to?.currency)}</small>}
           </div>
         </div>
       )}
 
-      {from && to && amountOut > 0 && (
+      {from && to && amountOut > 0 && (mode !== 'pos' || feeMode !== 'net' || feeValue > 0) && (
         <div id="transfer-summary" className="mt-4 rounded-2xl bg-white/5 border border-white/10 p-4 text-sm space-y-2">
           <div className="flex justify-between gap-3"><span className="text-white/60">{accountDisplayName(from)} hesabından çıkan</span><b className="tabular-nums text-white">−{formatMoney(amountOut, from.currency)}</b></div>
           {fee > 0 && (

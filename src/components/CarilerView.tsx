@@ -93,7 +93,7 @@ function CarilerView({
       if (!selectedCariIdForDetails) return null;
       return cariler.find((c) => c.id === selectedCariIdForDetails) || null;
     }
-    return localSelectedCariForDetails;
+    return cariler.find(c => c.id === localSelectedCariForDetails?.id) || null;
   }, [selectedCariIdForDetails, localSelectedCariForDetails, cariler]);
 
   const setSelectedCariForDetails = useCallback((cari: Cari | null) => {
@@ -902,7 +902,7 @@ function CarilerView({
 
       {/* Cari Hesap Ekstresi (Ledger Drawer / Sheet) */}
       {selectedCariForDetails && currentCari && (
-        <LedgerDrawer
+        <React.Fragment key={currentCari.id}><LedgerDrawer
           isOpen={!!selectedCariForDetails}
           onClose={() => setSelectedCariForDetails(null)}
           currentCari={currentCari}
@@ -914,7 +914,7 @@ function CarilerView({
           actionPermissions={actionPermissions}
           escalationPin={escalationPin}
           isSecurityActive={isSecurityActive}
-        />
+        /></React.Fragment>
       )}
 
       {/* Delete Confirmation / Block Modal */}

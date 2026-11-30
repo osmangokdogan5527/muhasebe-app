@@ -12,7 +12,18 @@ declare global {
   }
 }
 
+export interface CollectionPromise {
+  revision: string;
+  date: string;
+  amount: number;
+  currency: string;
+  remind: boolean;
+  notified: boolean;
+  receiptId?: string;
+}
+
 export interface Cari {
+  collectionPromise?: CollectionPromise | null;
   id: string;
   name: string;
   code: string;

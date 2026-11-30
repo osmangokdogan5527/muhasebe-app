@@ -43,3 +43,10 @@ export function addDaysISO(days: number, fromDateStr?: string): string {
   date.setDate(date.getDate() + days);
   return formatDateISO(date);
 }
+
+/** Bir önceki ayda aynı gün yoksa o ayın son gününü alır. */
+export function previousMonthISO(today = new Date()): string {
+  const lastDay = new Date(today.getFullYear(), today.getMonth(), 0);
+  lastDay.setDate(Math.min(today.getDate(), lastDay.getDate()));
+  return formatDateISO(lastDay);
+}

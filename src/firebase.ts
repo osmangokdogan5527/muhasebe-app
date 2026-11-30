@@ -37,7 +37,7 @@ import {
   EmailAuthProvider,
   signInAnonymously
 } from 'firebase/auth';
-import { Cari, Stock, Transaction, CekSenet, Expense, Employee, EmployeeTransaction, Credit, RecurringTransaction, LinkedReceiptInput, BankAccount } from './types';
+import { CollectionPromise, Cari, Stock, Transaction, CekSenet, Expense, Employee, EmployeeTransaction, Credit, RecurringTransaction, LinkedReceiptInput, BankAccount } from './types';
 import type { CashKind } from './utils/cashAccounts';
 import { logError } from './utils/errorLogger';
 import {
@@ -376,6 +376,32 @@ export function subscribeIslemler(callback: (islemler: Transaction[]) => void) {
 }
 
 // CARI OPERATIONS
+export async function changeCollectionPromise(cariId: string, expectedRevision: string | undefined, next: CollectionPromise | null) {
+  const ref = doc(db, getPath(CARILER_COLL), cariId);
+  return runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('Cari bulunamadı.');
+    const current = snap.data().collectionPromise as CollectionPromise | undefined;
+    if (current?.revision !== expectedRevision) throw new Error('Tahsilat sözü değişti. Güncel kaydı kontrol edin.');
+    const sameDate = next && next.date === current?.date;
+    tx.update(ref, { collectionPromise: next && {
+      ...next, notified: next.notified || (sameDate && !!current?.notified)
+    } });
+  });
+}
+
+export async function claimPromiseReminder(cariId: string, revision: string, today: string) {
+  const ref = doc(db, getPath(CARILER_COLL), cariId);
+  return runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    const promise = snap.data()?.collectionPromise as CollectionPromise | undefined;
+    if (!promise || promise.revision !== revision || promise.date !== today ||
+        promise.receiptId || !promise.remind || promise.notified) return false;
+    tx.update(ref, { 'collectionPromise.notified': true });
+    return true;
+  });
+}
+
 export async function saveCari(cari: Omit<Cari, 'id'>, id?: string) {
   try {
     const docRef = id ? doc(db, getPath(CARILER_COLL), id) : doc(collection(db, getPath(CARILER_COLL)));
@@ -388,7 +414,7 @@ export async function saveCari(cari: Omit<Cari, 'id'>, id?: string) {
         // Düzenleme: bakiye formdaki (açıldığı andaki) değerle EZİLMEZ; form açıkken eklenen
         // işlemler kaybolmasın diye yalnızca açılış bakiyesi farkı bakiyeye artırımlı eklenir.
         const stored = existingSnap.data() as Cari;
-        const { balance: _ignoredBalance, ...fields } = cari;
+        const { balance: _ignoredBalance, collectionPromise: _managedSeparately, ...fields } = cari;
         const openingDiff = (Number(cari.openingBalance) || 0) - (Number(stored.openingBalance) || 0);
         const batch = writeBatch(db);
         batch.set(docRef, cleanUndefined({ id: newId, ...fields, ...stampFields(false) }), { merge: true });

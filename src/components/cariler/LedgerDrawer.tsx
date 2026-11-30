@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { CollectionPromiseForm } from './CollectionPromiseForm';
 import { StatementPdfModal } from '../pdf/StatementPdfModal';
 import { Cari, Transaction, Stock } from '../../types';
 import { X, Printer, Download, Plus, ArrowRight, ArrowLeft, RotateCcw, AlertTriangle, Pencil } from 'lucide-react';
@@ -10,7 +11,7 @@ import { logError } from '../../utils/errorLogger';
 import { createTransaction, saveCari } from '../../firebase';
 import { calculateInvoiceLine } from '../../utils/invoiceMath';
 import { netSalesPrice } from '../../utils/stockPricing';
-import { formatDateISO, getTodayISO } from '../../utils/dateUtils';
+import { formatDateISO, getTodayISO, previousMonthISO } from '../../utils/dateUtils';
 import { alertDialog } from '../../utils/dialogs';
 import { compareTransactions } from '../../utils/cariLedger';
 
@@ -72,8 +73,15 @@ export function LedgerDrawer({
 
   const [notesText, setNotesText] = useState(currentCari.notes || "");
   const [isSavingNotes, setIsSavingNotes] = useState(false);
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [search, setSearch] = useState("");
+  const [kind, setKind] = useState("");
+  const [panelOpen, setPanelOpen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (panelOpen && window.matchMedia('(max-width: 1279px)').matches) panelRef.current?.scrollIntoView({ block: 'start' });
+  }, [panelOpen]);
+  const [startDate, setStartDate] = useState(() => previousMonthISO());
+  const [endDate, setEndDate] = useState(getTodayISO);
   const [ekstreType, setEkstreType] = useState<"summary" | "detailed">("summary");
 
   const [quickTxType, setQuickTxType] = useState<"collection" | "payment" | "adjustment" | "sale_return" | "purchase_return">("collection");
@@ -122,19 +130,6 @@ export function LedgerDrawer({
       }
     }
   }, [quickTxQuantity, quickTxUnitPrice, quickTxType, quickTxStockId, stoklar]);
-
-  // Populate Notes when currentCari changes
-  useEffect(() => {
-    if (currentCari) {
-      setNotesText(currentCari.notes || "");
-      setStartDate("");
-      setEndDate("");
-    } else {
-      setNotesText("");
-      setStartDate("");
-      setEndDate("");
-    }
-  }, [currentCari?.id]);
 
   // Populate automatic Description when quickTxType or adjustmentDirection changes
   useEffect(() => {
@@ -416,6 +411,7 @@ export function LedgerDrawer({
 
         return {
           id: t.id,
+          kind: t.type,
           date: t.date,
           type:
             t.type === "sale"
@@ -465,7 +461,7 @@ export function LedgerDrawer({
         const rowDate = row.date;
 
         // Check if date is before start date
-        if (startDate && rowDate && rowDate < startDate && rowDate !== "Açılış") {
+        if (startDate && rowDate && (rowDate < startDate || rowDate === "Açılış")) {
           prevBalance = row.balance;
           hasPrevRows = true;
           return false;
@@ -506,6 +502,24 @@ export function LedgerDrawer({
     return result;
   }, [cariLedger, startDate, endDate]);
 
+  const needle = search.trim().toLocaleLowerCase("tr-TR");
+  const visibleRows = filteredCariLedger.filter(row =>
+    (!kind || row.kind === kind) &&
+    (!needle || [row.invoiceNo, row.description, row.type, ...(row.items || []).map(item => item.name)]
+      .some(value => value?.toLocaleLowerCase("tr-TR").includes(needle)))
+  );
+  function highlight(value = "") {
+    if (!needle) return value;
+    const parts: React.ReactNode[] = [];
+    const lower = value.toLocaleLowerCase("tr-TR");
+    let offset = 0;
+    for (let i = lower.indexOf(needle); i >= 0; i = lower.indexOf(needle, offset)) {
+      parts.push(value.slice(offset, i), <mark key={i}>{value.slice(i, i + needle.length)}</mark>);
+      offset = i + needle.length;
+    }
+    return [...parts, value.slice(offset)];
+  }
+
   // Format currency helper
   const formatCurrency = (val: number, cur: string = "TRY") => {
     return new Intl.NumberFormat("tr-TR", {
@@ -532,8 +546,7 @@ export function LedgerDrawer({
             id="printable-invoice-content"
             className="min-w-0 shrink-0 xl:shrink xl:flex-1 xl:overflow-y-auto flex flex-col bg-[#0c0c0c] print:bg-white print:text-black xl:border-r xl:border-white/5"
           >
-            {/* Dar ekranlarda kapatma düğmesi (geniş ekranda sağ paneldedir) */}
-            <div className="xl:hidden hidden-print sticky top-0 z-10 flex justify-end px-4 pt-3 -mb-12 pointer-events-none">
+            <div className="hidden-print sticky top-0 z-10 flex justify-end px-4 pt-3 -mb-12 pointer-events-none">
               <button
                 type="button"
                 onClick={() => onClose()}
@@ -584,7 +597,7 @@ export function LedgerDrawer({
                 </p>
               </div>
               
-              <div className="text-right flex flex-col items-end">
+              <div className="text-right flex flex-col items-end md:mr-8">
                 <div className="text-[11px] font-mono text-white/75 print:text-black space-y-1 text-right flex flex-col items-end bg-white/5 print:bg-gray-100 p-3 rounded border border-white/5 print:border-black/10">
                   <span className="text-[9px] text-white/40 print:text-gray-600 font-bold uppercase tracking-widest block border-b border-white/10 pb-1 mb-1">Cari Kart Detayları</span>
                   {currentCari.phone && (
@@ -606,27 +619,39 @@ export function LedgerDrawer({
               </div>
             </div>
 
+            <div className="p-4 flex flex-wrap items-center gap-3 hidden-print">
+              <input type="search" aria-label="Ekstrede ara" placeholder="Ürün, açıklama veya evrak no ara" value={search} onChange={e => setSearch(e.target.value)} className="bg-[#111] border rounded px-3 py-2 text-sm flex-1 min-w-48" />
+              <select aria-label="İşlem türü" value={kind} onChange={e => setKind(e.target.value)} className="bg-[#111] border rounded p-2 text-sm">
+                <option value="">Tüm işlemler</option><option value="sale">Satışlar</option><option value="collection">Tahsilatlar</option><option value="purchase">Alışlar</option><option value="payment">Ödemeler</option><option value="sale_return">Satış iadeleri</option><option value="purchase_return">Alış iadeleri</option>
+              </select>
+              <button aria-expanded={panelOpen} className="border rounded p-2 text-sm" onClick={() => setPanelOpen(!panelOpen)}>İşlem ve not panelini {panelOpen ? "kapat" : "aç"}</button>
+              {(needle || kind) && <span className="text-xs">{visibleRows.filter(row => row.id !== "opening" && row.id !== "carried_over").length} hareket bulundu</span>}
+            </div>
             {/* Table actions */}
             <div className="p-4 border-b border-white/5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white/[0.01] hidden-print">
-              <div className="flex gap-2">
-                <input
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="grid gap-1 text-xs">Başlangıç
+                <input max={endDate || undefined}
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
                   className="bg-[#111] border border-white/10 rounded px-3 py-1.5 text-xs text-white"
                 />
-                <input
+                </label>
+                <label className="grid gap-1 text-xs">Bitiş
+                <input min={startDate || undefined}
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
                   className="bg-[#111] border border-white/10 rounded px-3 py-1.5 text-xs text-white"
                 />
+                </label>
                 {(startDate || endDate) && (
                   <button
                     onClick={() => { setStartDate(""); setEndDate(""); }}
                     className="px-3 py-1.5 text-xs text-white/50 hover:text-white"
                   >
-                    Temizle
+                    Tüm hareketler
                   </button>
                 )}
               </div>
@@ -658,14 +683,14 @@ export function LedgerDrawer({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5 print:divide-black/10">
-                    {filteredCariLedger.length === 0 ? (
+                    {visibleRows.length === 0 ? (
                       <tr>
                         <td colSpan={ekstreType === "detailed" ? 9 : 8} className="py-8 text-center text-white/40">
                           Bu tarih aralığında hareket bulunamadı.
                         </td>
                       </tr>
                     ) : (
-                      filteredCariLedger.map((row, index) => {
+                      visibleRows.map((row, index) => {
                         const isOpening = row.id === "opening" || row.id === "carried_over";
                         const actualAmount = row.currency && row.currency !== "TRY" && !row.convertedAmount ? row.amount : row.convertedAmount || row.amount;
                         
@@ -686,9 +711,9 @@ export function LedgerDrawer({
                               )}
                             </td>
                             <td className="py-3 px-4 text-white/70 print:text-black whitespace-nowrap">{row.date}</td>
-                            <td className="py-3 px-4 text-white/90 print:text-black font-semibold">{row.type}</td>
-                            <td className="py-3 px-4 text-white/50 print:text-black font-mono">{row.invoiceNo || "-"}</td>
-                            <td className="py-3 px-4 text-white/70 print:text-black max-w-[200px] truncate" title={row.description}>{row.description || "-"}</td>
+                            <td className="py-3 px-4 text-white/90 print:text-black font-semibold">{highlight(row.type)}</td>
+                            <td className="py-3 px-4 text-white/50 print:text-black font-mono">{highlight(row.invoiceNo || "-")}</td>
+                            <td className="py-3 px-4 text-white/70 print:text-black max-w-[200px] truncate" title={row.description}>{highlight(row.description || "-")}</td>
                             
                             {ekstreType === "detailed" && (
                               <td className="py-3 px-4 text-white/60 print:text-black max-w-[200px]">
@@ -696,7 +721,7 @@ export function LedgerDrawer({
                                   <div className="space-y-1">
                                     {row.items.map((it: any, i: number) => (
                                       <div key={i} className="text-[10px] truncate" title={`${it.name} - ${it.quantity} ${it.unit}`}>
-                                        • {it.name} <span className="opacity-50">({it.quantity} {it.unit})</span>
+                                        • {highlight(it.name)} <span className="opacity-50">({it.quantity} {it.unit})</span>
                                       </div>
                                     ))}
                                   </div>
@@ -726,7 +751,7 @@ export function LedgerDrawer({
           </div>
           
           {/* Right Column (Sidebar: Notes & Quick Transaction) */}
-          <div className="hidden-print w-full xl:w-80 2xl:w-96 bg-[#0f172a] text-slate-100 border-t xl:border-t-0 xl:border-l border-slate-800 p-5 flex flex-col gap-5 xl:overflow-y-auto shrink-0 shadow-2xl">
+          {panelOpen && <div ref={panelRef} className="hidden-print w-full xl:w-80 2xl:w-96 bg-[#0f172a] text-slate-100 border-t xl:border-t-0 xl:border-l border-slate-800 p-5 flex flex-col gap-5 xl:overflow-y-auto shrink-0 shadow-2xl">
             <div className="flex justify-between items-center pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-teal-400 animate-pulse"></span>
@@ -735,7 +760,7 @@ export function LedgerDrawer({
                 </h4>
               </div>
               <button
-                onClick={() => onClose()}
+                onClick={() => setPanelOpen(false)}
                 className="p-1.5 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition cursor-pointer"
                 title="Paneli Kapat"
               >
@@ -743,6 +768,7 @@ export function LedgerDrawer({
               </button>
             </div>
 
+            <CollectionPromiseForm cari={currentCari} transactions={islemler} />
             {/* Notes Section */}
             <div className="bg-[#1e293b] p-4 rounded-xl border border-slate-700/80 shadow-md space-y-3">
               <div className="flex items-center justify-between">
@@ -1152,7 +1178,7 @@ export function LedgerDrawer({
               </form>
             </div>
             
-          </div>
+          </div>}
         </div>
       </div>
       {isStatementPdfOpen && (
