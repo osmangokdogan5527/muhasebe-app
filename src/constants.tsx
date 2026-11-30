@@ -442,12 +442,12 @@ export const StormLogo = ({
   );
 };
 
-export const APP_VERSION = '1.9.10';
+export const APP_VERSION = '2.0.0';
 
 export const CHANGELOG = {
-  version: '1.9.10',
+  version: APP_VERSION,
   features: [
-    "Ekstreden Düzeltme: Cari ekstresinde her hareketin başındaki kalemle fatura, tahsilat, ödeme ve iadeler ekstreden çıkmadan düzeltilir; yetkisi olmayan çalışandan yönetici PIN'i istenir.",
+    "Cari Hesaplar ekranında müşteriye tıklayınca özet ve detaylı ekstre uygulama penceresinin tamamında açılır."
   ],
   fixes: []
 };
@@ -689,6 +689,11 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
+  {
+    version: "2.0.0",
+    date: "30.11.2026",
+    changes: ["Cari Hesaplar ekranında müşteriye tıklayınca özet ve detaylı ekstre uygulama penceresinin tamamında açılır."]
+  },
   {
     version: "1.9.10",
     date: "13.11.2026",

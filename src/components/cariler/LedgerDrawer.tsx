@@ -524,16 +524,16 @@ export function LedgerDrawer({
   return (
     <>
       <div className="fixed inset-0 z-50 flex justify-end bg-black/85 backdrop-blur-xs animate-fade-in">
-        {/* Telefonda (lg altı) ekstre üstte, işlem paneli altında; ikisi birlikte kayar. Geniş ekranda yan yana, ayrı kayar. */}
-        <div className="ledger-drawer-panel safe-top-pad-mobile bg-[#0c0c0c] border-l border-white/10 w-full max-w-5xl h-full shadow-2xl flex flex-col lg:flex-row animate-slide-left overflow-y-auto lg:overflow-hidden">
+        {/* Dar ekranlarda (xl altı) ekstre üstte, işlem paneli altında; ikisi birlikte kayar. Geniş ekranda yan yana, ayrı kayar. */}
+        <div className="ledger-drawer-panel safe-top-pad-mobile bg-[#0c0c0c] w-full h-full shadow-2xl flex flex-col xl:flex-row animate-slide-left overflow-y-auto xl:overflow-hidden">
           
           {/* Left Column (Ledger Table & Info) */}
           <div
             id="printable-invoice-content"
-            className="shrink-0 lg:shrink lg:flex-1 lg:overflow-y-auto flex flex-col bg-[#0c0c0c] print:bg-white print:text-black lg:border-r lg:border-white/5"
+            className="min-w-0 shrink-0 xl:shrink xl:flex-1 xl:overflow-y-auto flex flex-col bg-[#0c0c0c] print:bg-white print:text-black xl:border-r xl:border-white/5"
           >
-            {/* Telefonda kapatma düğmesi (geniş ekranda sağ paneldedir) */}
-            <div className="lg:hidden hidden-print sticky top-0 z-10 flex justify-end px-4 pt-3 -mb-12 pointer-events-none">
+            {/* Dar ekranlarda kapatma düğmesi (geniş ekranda sağ paneldedir) */}
+            <div className="xl:hidden hidden-print sticky top-0 z-10 flex justify-end px-4 pt-3 -mb-12 pointer-events-none">
               <button
                 type="button"
                 onClick={() => onClose()}
@@ -726,7 +726,7 @@ export function LedgerDrawer({
           </div>
           
           {/* Right Column (Sidebar: Notes & Quick Transaction) */}
-          <div className="hidden-print w-full lg:w-96 bg-[#0f172a] text-slate-100 border-t lg:border-t-0 lg:border-l border-slate-800 p-5 flex flex-col gap-5 lg:overflow-y-auto shrink-0 shadow-2xl">
+          <div className="hidden-print w-full xl:w-80 2xl:w-96 bg-[#0f172a] text-slate-100 border-t xl:border-t-0 xl:border-l border-slate-800 p-5 flex flex-col gap-5 xl:overflow-y-auto shrink-0 shadow-2xl">
             <div className="flex justify-between items-center pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-teal-400 animate-pulse"></span>
