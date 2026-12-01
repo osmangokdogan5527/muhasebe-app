@@ -4,7 +4,7 @@ import { auth } from '../../firebase';
 import { KasaModal, primaryBtn, ghostBtn, fieldInput } from '../kasa/kasaUi';
 import { logError } from '../../utils/errorLogger';
 
-type Share = {token: string | null; pin?: string};
+type Share = {token: string | null};
 const manage = httpsCallable<{cariId:string; action:string; previous?:string|null}, Share>(getFunctions(auth.app,'europe-west1'),'manageStatementShare');
 
 export function ShareControls({ cariId, name, onClose }: {cariId:string;name:string;onClose:()=>void}) {
@@ -27,16 +27,15 @@ export function ShareControls({ cariId, name, onClose }: {cariId:string;name:str
   const url=state?.token ? 'https://osmangokdogan5527.github.io/muhasebe-app/#ekstre/'+state.token : '';
   return <KasaModal id="share-statement" title="Müşteriyle paylaş" subtitle={name} onClose={()=>{if(!busy)onClose();}}>
     <div className="space-y-3 text-sm">
-      <p>Müşteri PIN ile kendi bakiyesini ve hesap hareketlerini görüntüler.</p>
+      <p>Bağlantıyı alan herkes bu müşterinin bakiyesini ve hesap hareketlerini görüntüleyebilir.</p>
       {error && <p role="alert">{error}</p>}
       {!state && !error && <p>Paylaşım durumu yükleniyor…</p>}
       {state && (url ? <>
         <label>Ekstre bağlantısı<input className={fieldInput} readOnly value={url} onFocus={e=>e.target.select()} /></label>
-        {state.pin && <p>PIN <strong>{state.pin}</strong> · Bu kodu müşteriye ayrı iletin.</p>}
         <button className={primaryBtn} onClick={async()=>{try{await navigator.clipboard.writeText(url);setCopied(true);}catch{setError('Bağlantıyı seçip kopyalayabilirsiniz.');}}}>{copied?'Kopyalandı':'Bağlantıyı kopyala'}</button>
         <button disabled={busy} className={ghostBtn} onClick={()=>change('issue')}>Eski bağlantıyı kapat ve yenile</button>
         <button disabled={busy} className={ghostBtn} onClick={()=>change('revoke')}>Paylaşımı kapat</button>
-      </> : <button disabled={busy} className={primaryBtn} onClick={()=>change('issue')}>Bağlantı ve PIN oluştur</button>)}
+      </> : <button disabled={busy} className={primaryBtn} onClick={()=>change('issue')}>Ekstre bağlantısı oluştur</button>)}
     </div>
   </KasaModal>;
 }

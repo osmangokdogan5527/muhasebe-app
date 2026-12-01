@@ -1,4 +1,4 @@
-const { randomBytes, randomInt, createHash, timingSafeEqual } = require('node:crypto');
+const { randomBytes, createHash, timingSafeEqual } = require('node:crypto');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
@@ -26,10 +26,9 @@ exports.manageStatementShare = onCall(settings, async req => {
     if (current) tx.delete(linkRef(current));
     if (action === 'revoke') { tx.delete(mapping); return {token:null}; }
     const token = randomBytes(32).toString('hex');
-    const pin = String(randomInt(100000, 1000000));
     tx.set(mapping,{token});
-    tx.set(linkRef(token),{tenant,cariId,pinHash:hash(token+':'+pin),failed:0,lockedUntil:0});
-    return {token,pin};
+    tx.set(linkRef(token),{tenant,cariId,access:'link'});
+    return {token};
   });
 });
 
@@ -46,7 +45,7 @@ exports.watchStatement = onRequest({...settings, timeoutSeconds: 300, cors: true
   res.set('Cache-Control','no-store, private');
   if (req.method !== 'POST') return res.sendStatus(405);
   const {token,pin} = req.body || {};
-  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || typeof pin !== 'string' || !/^\d{6}$/.test(pin)) return res.sendStatus(403);
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return res.sendStatus(403);
   const link = linkRef(token);
   let identity;
   try {
@@ -54,6 +53,9 @@ exports.watchStatement = onRequest({...settings, timeoutSeconds: 300, cors: true
       const snapshot = await tx.get(link);
       const data = snapshot.data();
       if (!data || data.lockedUntil > Date.now()) return null;
+      if (data.access === 'link' && !data.pinHash) return {tenant:data.tenant,cariId:data.cariId};
+      if (!data.pinHash) return null;
+      if (typeof pin !== 'string' || !/^\d{6}$/.test(pin)) return {needsPin:true};
       if (!timingSafeEqual(Buffer.from(data.pinHash,'hex'),Buffer.from(hash(token+':'+pin),'hex'))) {
         const failed = (data.failed || 0) + 1;
         tx.update(link,failed >= 5 ? {failed:0,lockedUntil:Date.now()+900000} : {failed});
@@ -64,6 +66,7 @@ exports.watchStatement = onRequest({...settings, timeoutSeconds: 300, cors: true
     });
   } catch { return res.sendStatus(503); }
   if (!identity) return res.sendStatus(403);
+  if (identity.needsPin) return res.sendStatus(401);
   const {tenant,cariId} = identity;
   const base=db.doc('users/'+tenant);
   res.type('application/x-ndjson');

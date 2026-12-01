@@ -14,7 +14,7 @@ test('owner creates a share, customer sees only its ledger, changes arrive and r
   await base.collection('islemler').doc('sale').set({cariId:'a',type:'sale',date:'2026-11-30',amount:100,description:'PRIVATE'});
   await base.collection('islemler').doc('other').set({cariId:'b',type:'sale',date:'2026-11-30',amount:999});
   const owner=(data)=>manageStatementShare.run({auth:{token:{email:tenant+'@storm.com',firebase:{sign_in_provider:'password'}}},data:{cariId:'a',...data}});
-  const {token,pin}=await owner({action:'issue',previous:null});
+  const {token}=await owner({action:'issue',previous:null});
   const server=http.createServer(async(req,res)=>{
     // The Functions framework normally supplies Express request/response methods.
     let body='';for await(const chunk of req)body+=chunk;
@@ -23,10 +23,10 @@ test('owner creates a share, customer sees only its ledger, changes arrive and r
     await watchStatement(req,res);
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  const request=(code)=>fetch('http://127.0.0.1:'+server.address().port,{method:'POST',body:JSON.stringify({token,pin:code})});
+  const request=(link)=>fetch('http://127.0.0.1:'+server.address().port,{method:'POST',body:JSON.stringify({token:link})});
   try{
-    assert.equal((await request('000000')).status,403);
-    const result=await request(pin);assert.equal(result.status,200);
+    assert.equal((await request('0'.repeat(64))).status,403);
+    const result=await request(token);assert.equal(result.status,200);
     const reader=result.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer='';
     async function next(){
@@ -36,7 +36,10 @@ test('owner creates a share, customer sees only its ledger, changes arrive and r
     const first=await next();assert.equal(first.rows.length,1);assert.equal(first.customer.name,'Firma A');assert.ok(!JSON.stringify(first).includes('PRIVATE'));
     await base.collection('islemler').doc('receipt').set({cariId:'a',type:'collection',account:'cash',amount:25,date:'2026-12-01'});
     assert.equal((await next()).rows[0].amount,25);
-    await owner({action:'revoke',previous:token});
-    assert.equal((await next()).event,'closed');assert.equal((await request(pin)).status,403);
+    const replacement=await owner({action:'issue',previous:token});
+    assert.notEqual(replacement.token,token);
+    assert.equal((await next()).event,'closed');assert.equal((await request(token)).status,403);
+    await owner({action:'revoke',previous:replacement.token});
+    assert.equal((await request(replacement.token)).status,403);
   }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await db.terminate();}
 });
