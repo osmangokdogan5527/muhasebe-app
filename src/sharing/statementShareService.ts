@@ -1,0 +1,279 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  query,
+  runTransaction,
+  where,
+  writeBatch,
+  Firestore,
+} from 'firebase/firestore';
+import { statementYear } from '../utils/dateUtils';
+import type { Cari, Transaction } from '../types';
+import { logError } from '../utils/errorLogger';
+
+export interface PublicStatementRow {
+  date: string;
+  document: string;
+  type: string;
+  amount: number;
+  collection: boolean;
+}
+
+export interface PublicStatementData {
+  token: string;
+  tenantId: string;
+  cariId: string;
+  customerName: string;
+  currency: string;
+  balance: number;
+  rows: PublicStatementRow[];
+  updatedAt: string;
+}
+
+export const PUBLIC_STATEMENTS_COLL = 'publicStatements';
+export const STATEMENT_SHARES_COLL = 'statementShares';
+const MAX_PUBLIC_STATEMENT_ROWS = 1000;
+
+const TX_LABELS: Record<string, string> = {
+  sale: 'Satış',
+  purchase: 'Alış',
+  collection: 'Tahsilat',
+  payment: 'Ödeme',
+  sale_return: 'Satış iadesi',
+  purchase_return: 'Alış iadesi',
+};
+
+export function isValidShareToken(token: unknown): token is string {
+  return typeof token === 'string' && /^[a-f0-9]{64}$/.test(token);
+}
+
+export function generateShareToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function buildPublicStatementRows(transactions: Transaction[]): PublicStatementRow[] {
+  const mapped: Array<PublicStatementRow & { order: string }> = [];
+  const { start, end } = statementYear();
+  for (const t of transactions) {
+    if (!t || !t.date || t.date < start || t.date > end || typeof t.type !== 'string' || !Object.prototype.hasOwnProperty.call(TX_LABELS, t.type)) {
+      continue;
+    }
+    const adjustment = t.account === '' && (t.type === 'collection' || t.type === 'payment');
+    const rawAmount = Number(t.convertedAmount || t.amount);
+    mapped.push({
+      date: String(t.date || '').slice(0, 32),
+      order: String(t.createdAt || ''),
+      document: String(t.invoiceNo || '').slice(0, 100),
+      type: String(adjustment ? 'Bakiye düzeltmesi' : TX_LABELS[t.type]).slice(0, 40),
+      amount: Number.isFinite(rawAmount) ? rawAmount : 0,
+      collection: t.type === 'collection' && !adjustment,
+    });
+  }
+  mapped.sort((a, b) => b.date.localeCompare(a.date) || b.order.localeCompare(a.order));
+  return mapped.slice(0, MAX_PUBLIC_STATEMENT_ROWS).map(({ order: _order, ...row }) => row);
+}
+
+export function buildPublicStatementPayload(
+  token: string,
+  tenantId: string,
+  cari: Cari,
+  transactions: Transaction[],
+): PublicStatementData {
+  const customerName = (String(cari.name || '').trim() || 'Müşteri').slice(0, 200);
+  const currency = (String(cari.currency || 'TRY').trim() || 'TRY').slice(0, 10);
+  const rawBalance = Number(cari.balance);
+  return {
+    token,
+    tenantId,
+    cariId: String(cari.id),
+    customerName,
+    currency,
+    balance: Number.isFinite(rawBalance) ? rawBalance : 0,
+    rows: buildPublicStatementRows(transactions),
+    updatedAt: new Date().toISOString().slice(0, 64),
+  };
+}
+
+function shareMappingRef(db: Firestore, tenantId: string, cariId: string) {
+  return doc(db, 'users', tenantId, STATEMENT_SHARES_COLL, cariId);
+}
+
+function publicStatementRef(db: Firestore, token: string) {
+  return doc(db, PUBLIC_STATEMENTS_COLL, token);
+}
+
+async function fetchCariAndTransactions(db: Firestore, tenantId: string, cariId: string): Promise<{ cari: Cari | null; transactions: Transaction[] }> {
+  const cariSnap = await getDoc(doc(db, 'users', tenantId, 'cariler', cariId));
+  if (!cariSnap.exists()) {
+    return { cari: null, transactions: [] };
+  }
+  const cari = { id: cariSnap.id, ...cariSnap.data() } as Cari;
+  const customerQuery = query(collection(db, 'users', tenantId, 'islemler'), where('cariId', '==', cariId));
+  const { start, end } = statementYear();
+  let txSnap;
+  try {
+    txSnap = await getDocs(query(customerQuery, where('date', '>=', start), where('date', '<=', end)));
+  } catch (error) {
+    // Eski kurulumlarda birleşik indeks henüz hazır olmayabilir.
+    if ((error as { code?: string }).code !== 'failed-precondition') throw error;
+    txSnap = await getDocs(customerQuery);
+  }
+  const transactions = txSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Transaction));
+  return { cari, transactions };
+}
+
+export async function getStatementShareToken(db: Firestore, tenantId: string, cariId: string): Promise<string | null> {
+  try {
+    const snap = await getDoc(shareMappingRef(db, tenantId, cariId));
+    const token = snap.exists() ? snap.data()?.token : null;
+    return isValidShareToken(token) ? token : null;
+  } catch (err) {
+    logError(err instanceof Error ? err : new Error(String(err)), 'statementShareService.getStatementShareToken');
+    throw err;
+  }
+}
+
+export async function issueStatementShare(db: Firestore, tenantId: string, cariId: string): Promise<string> {
+  try {
+    const ledger = await fetchCariAndTransactions(db, tenantId, cariId);
+    if (!ledger.cari) throw new Error('Cari hesap bulunamadı.');
+    const newToken = generateShareToken();
+    const payload = buildPublicStatementPayload(newToken, tenantId, ledger.cari, ledger.transactions);
+    const mapping = shareMappingRef(db, tenantId, cariId);
+    await runTransaction(db, async tx => {
+      const current = await tx.get(mapping);
+      const previous = current.data()?.token;
+      if (isValidShareToken(previous)) tx.delete(publicStatementRef(db, previous));
+      tx.set(publicStatementRef(db, newToken), payload);
+      tx.set(mapping, { cariId, token: newToken, updatedAt: payload.updatedAt });
+    });
+    return newToken;
+  } catch (err) {
+    logError(err instanceof Error ? err : new Error(String(err)), 'statementShareService.issueStatementShare');
+    throw err;
+  }
+}
+
+export async function revokeStatementShare(db: Firestore, tenantId: string, cariId: string): Promise<void> {
+  try {
+    const mappingRef = shareMappingRef(db, tenantId, cariId);
+    await runTransaction(db, async tx => {
+      const snapshot = await tx.get(mappingRef);
+      const token = snapshot.data()?.token;
+      if (isValidShareToken(token)) tx.delete(publicStatementRef(db, token));
+      if (snapshot.exists()) tx.delete(mappingRef);
+    });
+  } catch (err) {
+    logError(err instanceof Error ? err : new Error(String(err)), 'statementShareService.revokeStatementShare');
+    throw err;
+  }
+}
+
+export async function syncSharedStatementIfActive(db: Firestore, tenantId: string | null, cariId: string | undefined): Promise<void> {
+  if (!tenantId || !cariId || !cariId.trim()) return;
+  const trimmedCariId = cariId.trim();
+  try {
+    const mappingRef = shareMappingRef(db, tenantId, trimmedCariId);
+    const shareSnap = await getDoc(mappingRef);
+    if (!shareSnap.exists()) return;
+    const token = shareSnap.data()?.token;
+    if (!isValidShareToken(token)) return;
+
+    const { cari, transactions } = await fetchCariAndTransactions(db, tenantId, trimmedCariId);
+    await runTransaction(db, async tx => {
+      const active = await tx.get(mappingRef);
+      if (active.data()?.token !== token) return;
+      if (cari) {
+        tx.set(publicStatementRef(db, token), buildPublicStatementPayload(token, tenantId, cari, transactions));
+      } else {
+        tx.delete(publicStatementRef(db, token));
+        tx.delete(mappingRef);
+      }
+    });
+  } catch (err) {
+    logError(err instanceof Error ? err : new Error(String(err)), 'statementShareService.syncSharedStatementIfActive');
+  }
+}
+
+export async function revokeAllSharedStatements(db: Firestore, tenantId: string | null): Promise<void> {
+  if (!tenantId) return;
+  try {
+    const snap = await getDocs(collection(db, 'users', tenantId, STATEMENT_SHARES_COLL));
+    if (snap.empty) return;
+    let batch = writeBatch(db);
+    let count = 0;
+    for (const shareDoc of snap.docs) {
+      const token = shareDoc.data()?.token;
+      if (isValidShareToken(token)) {
+        batch.delete(publicStatementRef(db, token));
+        count++;
+      }
+      batch.delete(shareDoc.ref);
+      count++;
+      if (count >= 400) {
+        await batch.commit();
+        batch = writeBatch(db);
+        count = 0;
+      }
+    }
+    if (count > 0) {
+      await batch.commit();
+    }
+  } catch (err) {
+    logError(err instanceof Error ? err : new Error(String(err)), 'statementShareService.revokeAllSharedStatements');
+  }
+}
+
+export async function resyncAllSharedStatements(db: Firestore, tenantId: string | null): Promise<void> {
+  if (!tenantId) return;
+  try {
+    const snap = await getDocs(collection(db, 'users', tenantId, STATEMENT_SHARES_COLL));
+    for (const shareDoc of snap.docs) {
+      await syncSharedStatementIfActive(db, tenantId, shareDoc.id);
+    }
+  } catch (err) {
+    logError(err instanceof Error ? err : new Error(String(err)), 'statementShareService.resyncAllSharedStatements');
+  }
+}
+
+export function subscribePublicStatement(
+  db: Firestore,
+  token: string,
+  onData: (data: PublicStatementData | null) => void,
+  onError: (err: unknown) => void,
+): () => void {
+  if (!isValidShareToken(token)) {
+    onData(null);
+    return () => {};
+  }
+  let confirmedFromServer = false;
+  return onSnapshot(
+    publicStatementRef(db, token),
+    { includeMetadataChanges: true },
+    (snap) => {
+      const fromCache = snap.metadata.fromCache;
+      if (!fromCache) {
+        confirmedFromServer = true;
+      }
+      if (!snap.exists()) {
+        if (!fromCache || confirmedFromServer) {
+          onData(null);
+        }
+        return;
+      }
+      if (fromCache && !confirmedFromServer) {
+        return;
+      }
+      onData(snap.data() as PublicStatementData);
+    },
+    (err) => {
+      logError(err instanceof Error ? err : new Error(String(err)), 'statementShareService.subscribePublicStatement');
+      onError(err);
+    },
+  );
+}

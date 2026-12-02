@@ -5,14 +5,20 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) { return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function isValidShareToken(token) { return token is string && token.size() == 64 && token.matches('^[a-f0-9]{64}$'); }
+
     // Sistem kurucusu (Storm Yönetim Paneli): firmaları listeler, dondurur, siler
     function isFounder() {
-      return request.auth != null && request.auth.uid == 'KURUCU_UID';
+      return isSignedIn() && request.auth.uid == 'KURUCU_UID';
     }
 
     // Firma hesabı: firmaKodu@storm.com
     function isTenant(tenantId) {
-      return request.auth != null && request.auth.token.email == (tenantId + '@storm.com');
+      return isValidId(tenantId) && isSignedIn() && request.auth.token.email == (tenantId + '@storm.com');
     }
 
     // Dondurulmuş ya da silinmiş firma verisine erişemez (kaydı olmayan eski firmalar etkilenmez)
@@ -21,7 +27,36 @@ service cloud.firestore {
       return !exists(path) || get(path).data.get('status', 'active') == 'active';
     }
 
-    // Her firma yalnızca kendi verisine erişir
+    function isValidPublicStatement(token, data) {
+      return data.keys().hasAll(['token', 'tenantId', 'cariId', 'customerName', 'currency', 'balance', 'rows', 'updatedAt'])
+        && data.keys().hasOnly(['token', 'tenantId', 'cariId', 'customerName', 'currency', 'balance', 'rows', 'updatedAt'])
+        && data.token == token
+        && data.tenantId is string && data.tenantId.size() >= 1 && data.tenantId.size() <= 60 && data.tenantId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.cariId is string && data.cariId.size() >= 1 && data.cariId.size() <= 150 && !data.cariId.matches('.*/.*')
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 200
+        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10
+        && data.balance is number
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && data.rows is list
+        && data.rows.size() <= 1000
+        && (data.rows.size() == 0 || (
+          data.rows[0] is map
+          && data.rows[0].keys().hasAll(['date', 'document', 'type', 'amount', 'collection'])
+          && data.rows[0].keys().hasOnly(['date', 'document', 'type', 'amount', 'collection'])
+          && data.rows[0].date is string && data.rows[0].date.size() <= 32
+          && data.rows[0].document is string && data.rows[0].document.size() <= 100
+          && data.rows[0].type is string && data.rows[0].type.size() <= 40
+          && data.rows[0].amount is number
+          && data.rows[0].collection is bool
+        ));
+    }
+
+    // Bunun dışındaki her yol kapalıdır.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Her firma yalnızca kendi verisine erişir (cariler, islemler, stoklar, statementShares vb.)
     match /users/{tenantId}/{document=**} {
       allow read, write: if (isTenant(tenantId) && tenantActive(tenantId)) || isFounder();
     }
@@ -30,15 +65,27 @@ service cloud.firestore {
     match /firmalar/{tenantId} {
       allow read: if isFounder() || isTenant(tenantId);
       allow create: if isFounder()
-        || (isTenant(tenantId) && request.resource.data.get('status', 'active') == 'active');
+        || (isTenant(tenantId) && incoming().get('status', 'active') == 'active');
       allow update: if isFounder()
-        || (isTenant(tenantId) && request.resource.data.get('status', 'active') == resource.data.get('status', 'active'));
+        || (isTenant(tenantId) && incoming().get('status', 'active') == existing().get('status', 'active'));
       allow delete: if isFounder();
     }
 
-    // Bunun dışındaki her yol kapalıdır.
-    match /{document=**} {
-      allow read, write: if false;
+    // Müşteri canlı ekstre paylaşımı: liste sorguları tamamen kapalıdır; yalnızca 64 karakterli gizli token ile tekil get
+    match /publicStatements/{token} {
+      allow list: if false;
+      allow get: if isValidShareToken(token) && (resource == null || tenantActive(existing().tenantId));
+      allow create: if isValidShareToken(token)
+        && isValidPublicStatement(token, incoming())
+        && ((isTenant(incoming().tenantId) && tenantActive(incoming().tenantId)) || isFounder());
+      allow update: if isValidShareToken(token)
+        && isValidPublicStatement(token, incoming())
+        && incoming().tenantId == existing().tenantId
+        && incoming().cariId == existing().cariId
+        && incoming().token == existing().token
+        && ((isTenant(existing().tenantId) && tenantActive(existing().tenantId)) || isFounder());
+      allow delete: if isValidShareToken(token)
+        && ((isTenant(existing().tenantId) && tenantActive(existing().tenantId)) || isFounder());
     }
   }
 }

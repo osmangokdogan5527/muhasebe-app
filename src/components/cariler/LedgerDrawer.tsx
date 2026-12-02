@@ -1,4 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { ShareControls } from '../sharing/ShareControls';
+import { QuickCollectionSheet } from './QuickCollectionSheet';
+import { useBalancePrivacy, MASKED_AMOUNT } from './useBalancePrivacy';
+import { Eye, EyeOff } from 'lucide-react';
 import { CollectionPromiseForm } from './CollectionPromiseForm';
 import { StatementPdfModal } from '../pdf/StatementPdfModal';
 import { Cari, Transaction, Stock } from '../../types';
@@ -80,6 +84,19 @@ export function LedgerDrawer({
   useEffect(() => {
     if (panelOpen && window.matchMedia('(max-width: 1279px)').matches) panelRef.current?.scrollIntoView({ block: 'start' });
   }, [panelOpen]);
+  const [period, setPeriod] = useState('month');
+  const [sharing, setSharing] = useState(false);
+  const [collecting, setCollecting] = useState(false);
+  const [collectionSaved, setCollectionSaved] = useState(false);
+  const privacy = useBalancePrivacy();
+  const balanceHidden = privacy.isHidden(currentCari.id);
+  function selectPeriod(value: string) {
+    setPeriod(value);
+    if (value === 'custom') return;
+    const today = getTodayISO();
+    setEndDate(value === 'all' ? '' : today);
+    setStartDate(value === 'all' ? '' : value === 'calendar' ? today.slice(0, 8) + '01' : previousMonthISO());
+  }
   const [startDate, setStartDate] = useState(() => previousMonthISO());
   const [endDate, setEndDate] = useState(getTodayISO);
   const [ekstreType, setEkstreType] = useState<"summary" | "detailed">("summary");
@@ -557,7 +574,7 @@ export function LedgerDrawer({
               </button>
             </div>
             {/* Corporate Header */}
-            <div className="p-8 border-b border-white/5 print:border-black/10 flex justify-between items-start gap-6 flex-col md:flex-row">
+            <div className="p-4 md:p-6 border-b border-white/5 print:border-black/10 flex justify-between items-start gap-6 flex-col md:flex-row">
               <div className="flex-1">
                 <h1 className="text-3xl font-extrabold tracking-tight text-white print:text-black mb-1 font-sans">
                   {currentCari.name}
@@ -566,6 +583,13 @@ export function LedgerDrawer({
                   Hesap Kodu: {currentCari.code}
                 </p>
                 
+                <div className="flex items-center gap-2 mt-2">
+                  <strong>{balanceHidden ? MASKED_AMOUNT : (currentNetBalance > 0 ? 'Bize borcu ' : currentNetBalance < 0 ? 'Bizim borcumuz ' : 'Bakiye ') + formatCurrency(Math.abs(currentNetBalance), currentCari.currency)}</strong>
+                  <button aria-label={balanceHidden ? 'Bakiyeyi göster' : 'Bakiyeyi gizle'} onClick={() => privacy.toggleOne(currentCari.id)}>{balanceHidden ? <Eye size={16} /> : <EyeOff size={16} />}</button>
+                </div>
+                <button className="mt-2 rounded-lg bg-teal-600 px-4 py-2 text-sm font-bold text-white hidden-print" onClick={() => { setCollectionSaved(false); setCollecting(true); }}>Tahsilat al</button>
+                {(!isSecurityActive || userRole === "admin") && <button className="ml-2 border rounded-lg px-3 py-2 text-sm hidden-print" onClick={() => setSharing(true)}>Müşteriyle paylaş</button>}
+                {collectionSaved && <span role="status" className="ml-2 text-xs">Tahsilat kaydedildi.</span>}
                 <div className="flex items-center gap-2 mt-4 hidden-print">
                   <button
                     onClick={() => setEkstreType("summary")}
@@ -589,17 +613,17 @@ export function LedgerDrawer({
                   </button>
                 </div>
                 
-                <p className="text-[10px] font-mono text-white/50 print:text-gray-600 mt-4 uppercase tracking-widest font-bold">
+                <p className="hidden print:block text-[10px] font-mono text-white/50 print:text-gray-600 mt-4 uppercase tracking-widest font-bold">
                   {ekstreType === "detailed" ? "Detaylı Cari Hesap Ekstresi" : "Özet Cari Hesap Ekstresi"}
                 </p>
-                <p className="text-[10px] font-mono text-white/50 print:text-gray-600">
+                <p className="hidden print:block text-[10px] font-mono text-white/50 print:text-gray-600">
                   Tarih: {new Date().toLocaleDateString("tr-TR")}
                 </p>
               </div>
               
-              <div className="text-right flex flex-col items-end md:mr-8">
+              {(currentCari.phone || currentCari.email || currentCari.taxNo || currentCari.taxOffice || currentCari.address) && <details className="md:mr-8"><summary className="text-xs cursor-pointer">Cari kart detayları</summary>
                 <div className="text-[11px] font-mono text-white/75 print:text-black space-y-1 text-right flex flex-col items-end bg-white/5 print:bg-gray-100 p-3 rounded border border-white/5 print:border-black/10">
-                  <span className="text-[9px] text-white/40 print:text-gray-600 font-bold uppercase tracking-widest block border-b border-white/10 pb-1 mb-1">Cari Kart Detayları</span>
+
                   {currentCari.phone && (
                     <span><strong>Tel:</strong> {currentCari.phone}</span>
                   )}
@@ -616,7 +640,7 @@ export function LedgerDrawer({
                     <span className="mt-1 block max-w-[200px] whitespace-normal"><strong>Adres:</strong> {currentCari.address}</span>
                   )}
                 </div>
-              </div>
+              </details>}
             </div>
 
             <div className="p-4 flex flex-wrap items-center gap-3 hidden-print">
@@ -628,8 +652,12 @@ export function LedgerDrawer({
               {(needle || kind) && <span className="text-xs">{visibleRows.filter(row => row.id !== "opening" && row.id !== "carried_over").length} hareket bulundu</span>}
             </div>
             {/* Table actions */}
-            <div className="p-4 border-b border-white/5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white/[0.01] hidden-print">
+            <div className="p-4 border-b border-white/5 flex flex-wrap justify-between items-center gap-2 bg-white/[0.01] hidden-print">
               <div className="flex flex-wrap items-end gap-2">
+                <select aria-label="Ekstre dönemi" value={period} onChange={e => selectPeriod(e.target.value)} className="border rounded px-3 py-2 text-sm bg-[#111]">
+                  <option value="month">Son 1 ay</option><option value="calendar">Bu ay</option><option value="all">Tüm hareketler</option><option value="custom">Özel tarih</option>
+                </select>
+                {period === 'custom' && <>
                 <label className="grid gap-1 text-xs">Başlangıç
                 <input max={endDate || undefined}
                   type="date"
@@ -646,14 +674,7 @@ export function LedgerDrawer({
                   className="bg-[#111] border border-white/10 rounded px-3 py-1.5 text-xs text-white"
                 />
                 </label>
-                {(startDate || endDate) && (
-                  <button
-                    onClick={() => { setStartDate(""); setEndDate(""); }}
-                    className="px-3 py-1.5 text-xs text-white/50 hover:text-white"
-                  >
-                    Tüm hareketler
-                  </button>
-                )}
+                </>}
               </div>
               <button
                 onClick={() => setIsStatementPdfOpen(true)}
@@ -1181,6 +1202,9 @@ export function LedgerDrawer({
           </div>}
         </div>
       </div>
+      {sharing && <ShareControls cariId={currentCari.id} name={currentCari.name} onClose={() => setSharing(false)} />}
+      {collecting && <QuickCollectionSheet cari={currentCari} balance={currentNetBalance} hidden={balanceHidden} accounts={bankAccounts}
+        onClose={() => setCollecting(false)} onSaved={() => { setCollecting(false); setCollectionSaved(true); }} />}
       {isStatementPdfOpen && (
         <StatementPdfModal
           cari={currentCari}

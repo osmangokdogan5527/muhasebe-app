@@ -50,3 +50,10 @@ export function previousMonthISO(today = new Date()): string {
   lastDay.setDate(Math.min(today.getDate(), lastDay.getDate()));
   return formatDateISO(lastDay);
 }
+
+/** Cari ekstrede gösterilecek son bir takvim yılı (iki sınır dahil). */
+export function statementYear(today = new Date()) {
+  const start = new Date(today.getFullYear() - 1, today.getMonth() + 1, 0);
+  start.setDate(Math.min(today.getDate(), start.getDate()));
+  return { start: formatDateISO(start), end: formatDateISO(today) };
+}

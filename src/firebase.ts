@@ -18,6 +18,7 @@ import {
   setLogLevel,
   getDoc,
   getDocFromCache,
+  getDocFromServer,
   where
 } from 'firebase/firestore';
 import { 
@@ -54,6 +55,13 @@ import {
   transactionTitle,
 } from './users/activityTypes';
 import { USERS_SETTING_ID } from './users/staffUsers';
+import {
+  STATEMENT_SHARES_COLL,
+  resyncAllSharedStatements,
+  revokeAllSharedStatements,
+  revokeStatementShare,
+  syncSharedStatementIfActive,
+} from './sharing/statementShareService';
 
 // Read config from the provisioned project
 export const firebaseConfig = {
@@ -81,6 +89,17 @@ export const db = initializeFirestore(app, {
   })
 }, FIRESTORE_DATABASE_ID);
 export const auth = getAuth();
+
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+void testConnection();
 
 export {
   signInWithEmailAndPassword,
@@ -129,12 +148,16 @@ const HAREKET_COLL = 'hareketGunlugu';
 /** Bir firmanın altındaki tüm koleksiyonlar (kurucu panelinden firma silinirken kullanılır) */
 export const TENANT_COLLECTIONS: string[] = [
   CARILER_COLL, STOKLAR_COLL, ISLEMLER_COLL, CEKSENET_COLL, GIDERLER_COLL, CALISANLAR_COLL, CALISAN_ISLEMLER_COLL,
-  KREDILER_COLL, HESAPLAR_COLL, HESAP_ISLEMLER_COLL, AYARLAR_COLL, TEKRARLAYAN_COLL, HAREKET_COLL,
+  KREDILER_COLL, HESAPLAR_COLL, HESAP_ISLEMLER_COLL, AYARLAR_COLL, TEKRARLAYAN_COLL, HAREKET_COLL, STATEMENT_SHARES_COLL,
 ];
 
 let currentUserId: string | null = null;
 export function setActiveUser(userId: string | null) {
   currentUserId = userId;
+}
+
+export function getActiveUserId(): string | null {
+  return currentUserId;
 }
 
 // Multi-tenant path helper
@@ -314,8 +337,10 @@ export interface FirestoreErrorInfo {
 }
 
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errMessage = error instanceof Error ? error.message : String(error);
+  const errCode = typeof error === 'object' && error !== null && 'code' in error ? String((error as any).code) : '';
   const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: errMessage,
     authInfo: {
       userId: auth.currentUser?.uid || null,
       email: auth.currentUser?.email || null,
@@ -330,9 +355,13 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
     operationType,
     path
   };
-    throw error;
+  const isPermissionError = errCode === 'permission-denied' || errMessage.includes('Missing or insufficient permissions');
+  if (isPermissionError) {
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+    throw new Error(JSON.stringify(errInfo));
+  }
   console.warn('Firestore Error (Çevrimdışı olabilir): ', JSON.stringify(errInfo));
-  // Not throwing to prevent app crash on snapshot errors
+  throw error;
 }
 
 // Real-time Subscriptions
@@ -422,6 +451,7 @@ export async function saveCari(cari: Omit<Cari, 'id'>, id?: string) {
           batch.update(docRef, { balance: increment(openingDiff) });
         }
         await batch.commit();
+        void syncSharedStatementIfActive(db, currentUserId, newId);
         logRecordSave('cari', `Cari: ${cari.name || stored.name || ''}`, newId, storedForLog, { ...storedForLog, ...fields });
         return newId;
       }
@@ -436,6 +466,7 @@ export async function saveCari(cari: Omit<Cari, 'id'>, id?: string) {
     });
     
     await setDoc(docRef, finalCari);
+    void syncSharedStatementIfActive(db, currentUserId, newId);
     logRecordSave('cari', `Cari: ${finalCari.name || ''}`, newId, null, finalCari as any);
     return newId;
   } catch (error) {
@@ -447,6 +478,11 @@ export async function saveCari(cari: Omit<Cari, 'id'>, id?: string) {
 export async function deleteCari(id: string) {
   try {
     const before = await readForLog(CARILER_COLL, id);
+    if (currentUserId) {
+      await revokeStatementShare(db, currentUserId, id).catch((err) => {
+        logError(err instanceof Error ? err : new Error(String(err)), 'deleteCari.revokeStatementShare');
+      });
+    }
     await deleteDoc(doc(db, getPath(CARILER_COLL), id));
     logRecordDelete('cari', `Cari: ${before?.name || id}`, id, before, Number(before?.balance) || undefined);
   } catch (error) {
@@ -896,6 +932,12 @@ export async function createTransaction(islemData: Omit<Transaction, 'id'>, link
     const batch = writeBatch(db);
     plan.apply(batch);
     await commitWrite(batch.commit(), 'createTransaction');
+    if (islemData.cariId) {
+      const syncPromise = syncSharedStatementIfActive(db, currentUserId, islemData.cariId);
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        await syncPromise;
+      }
+    }
     if (activityEnabled() && plan.record) {
       const after = summarizeTransaction(plan.record);
       if (after && plan.linkedTotal) after.paidNow = plan.linkedTotal;
@@ -925,6 +967,13 @@ export async function removeTransaction(islem: Transaction) {
     const batch = writeBatch(db);
     plan.apply(batch);
     await commitWrite(batch.commit(), 'removeTransaction');
+    const targetCariId = plan.record?.cariId || islem.cariId;
+    if (targetCariId) {
+      const syncPromise = syncSharedStatementIfActive(db, currentUserId, targetCariId);
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        await syncPromise;
+      }
+    }
     if (activityEnabled() && plan.record) {
       recordActivity({
         category: transactionCategory(plan.record.type),
@@ -962,6 +1011,13 @@ export async function replaceTransaction(oldIslem: Transaction, islemData: Omit<
     removePlan.apply(batch);
     createPlan.apply(batch);
     await commitWrite(batch.commit(), 'replaceTransaction');
+    const affectedCariIds = Array.from(new Set([original.cariId, islemData.cariId].filter((v): v is string => !!v && v.trim() !== '')));
+    for (const cid of affectedCariIds) {
+      const syncPromise = syncSharedStatementIfActive(db, currentUserId, cid);
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        await syncPromise;
+      }
+    }
     if (activityEnabled() && createPlan.record) {
       recordActivity({
         category: transactionCategory(createPlan.record.type),
@@ -1581,6 +1637,7 @@ export async function clearAllDatabaseData() {
         await batch.commit();
       }
     }
+    await revokeAllSharedStatements(db, currentUserId);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, 'all_collections');
     throw error;
@@ -1681,6 +1738,7 @@ export async function importAllDatabaseData(backupJson: any) {
         await batch.commit();
       }
     }
+    await resyncAllSharedStatements(db, currentUserId);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'import_collections');
     throw error;
