@@ -51,7 +51,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
-        run: npm run electron:build -- -p always
+        run: |
+          set -euo pipefail
+          npm run electron:build -- -p never
+          ver=$(node -p "require('./package.json').version")
+          installer="dist-electron/Storm.On.Muhasebe.Setup.$ver.exe"
+          for file in "$installer" "$installer.blockmap" dist-electron/latest.yml; do test -s "$file"; done
+          gh release upload "v$ver" "$installer" "$installer.blockmap" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "v$ver" dist-electron/latest.yml --repo "$GITHUB_REPOSITORY" --clobber
 
       # electron-builder sürümü taslak (draft) olarak yükler. Otomatik güncellemenin görmesi için
       # taslak burada yayınlanır; yayınlanırken v<sürüm> etiketi de oluşturulur.
