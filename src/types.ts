@@ -1,6 +1,7 @@
 declare global {
   interface Window {
     electronAPI?: {
+      copyStatementLink?: (link: string) => Promise<boolean>;
       onUpdateAvailable: (callback: () => void) => () => void;
       onUpdateDownloaded: (callback: () => void) => () => void;
       restartApp: () => void;

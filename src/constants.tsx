@@ -442,7 +442,7 @@ export const StormLogo = ({
   );
 };
 
-export const APP_VERSION = '2.2.0';
+export const APP_VERSION = '2.3.0';
 
 export const CHANGELOG = {
   version: APP_VERSION,
@@ -687,6 +687,7 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
+  { version: "2.3.0", date: "02.12.2026", changes: ["Canlı ekstre bağlantısını kopyalama düğmesi Windows uygulamasında sistem panosunu kullanır. Web sürümü alternatif pano yöntemlerini destekler."] },
   { version: "2.2.0", date: "02.12.2026", changes: ["Cari ekstresinde müşteri bakiyesi ve Tahsilat al düğmesi başlıkta görünür. Dönem tek menüden seçilir. Tahsilat kaydedilmeden önce kalan bakiye gösterilir.", "Canlı ekstre paylaşımı açıldığında müşteri kendi bağlantısına dokunarak yalnızca kendi hareketlerini izleyebilir. Ekstre son bir yılın en yeni 1.000 hareketini kapsar. İlk 30 hareket görünür, devamı tek dokunuşla açılır. Paylaşım kapatılabilir veya yenilenebilir."] },
   { version: "2.1.0", date: "30.11.2026", changes: [
     "Özet ve detaylı ekstre son bir ayın tarihleriyle açılır. Önceki dönem bakiyesi devreder. PDF seçilen tarih aralığını kullanır. Tüm hareketler düğmesi geçmişi açar.",

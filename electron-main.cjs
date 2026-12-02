@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, dialog, shell, session } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, shell, session, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -233,6 +233,13 @@ ipcMain.on('download-update', () => {
     console.error('Güncelleme indirmesi başarısız:', err && err.message ? err.message : err);
     updateDownloadStarted = false;
   });
+});
+
+ipcMain.handle('copy-statement-link', (event, link) => {
+  if (!mainWindow || event.senderFrame !== mainWindow.webContents.mainFrame) return false;
+  if (typeof link !== 'string' || !/^https:\/\/osmangokdogan5527\.github\.io\/muhasebe-app\/#ekstre\/[a-f0-9]{64}$/.test(link)) return false;
+  clipboard.writeText(link);
+  return true;
 });
 
 ipcMain.handle('get-app-version', () => app.getVersion());

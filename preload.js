@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('download-progress', subscription);
     return () => ipcRenderer.removeListener('download-progress', subscription);
   },
+  copyStatementLink: (link) => ipcRenderer.invoke('copy-statement-link', link),
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   openExternal: (url) => ipcRenderer.send('open-external', url),
   openAutoBackupFolder: () => ipcRenderer.invoke('open-auto-backup-folder'),

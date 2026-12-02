@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { copyStatementLink } from '../../sharing/copyStatementLink';
 import { auth, db, getActiveUserId } from '../../firebase';
 import { KasaModal, primaryBtn, ghostBtn, fieldInput } from '../kasa/kasaUi';
 import { logError } from '../../utils/errorLogger';
@@ -19,6 +20,7 @@ function buildShareUrl(token: string): string {
 }
 
 export function ShareControls({ cariId, name, onClose }: { cariId: string; name: string; onClose: () => void }) {
+  const linkInput = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<ShareState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -87,17 +89,18 @@ export function ShareControls({ cariId, name, onClose }: { cariId: string; name:
             <>
               <label className="block">
                 <span className="block mb-1 text-xs font-semibold text-slate-300">Ekstre bağlantısı</span>
-                <input className={fieldInput} readOnly value={url} onFocus={(e) => e.target.select()} />
+                <input ref={linkInput} className={fieldInput} readOnly value={url} onFocus={(e) => e.target.select()} />
               </label>
               <button
                 className={primaryBtn}
+                disabled={busy}
                 onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(url);
-                    setCopied(true);
-                  } catch {
-                    setError('Bağlantıyı seçip kopyalayabilirsiniz.');
-                  }
+                  const input = linkInput.current;
+                  if (!input) return;
+                  const success = await copyStatementLink(input);
+                  if (input !== linkInput.current || input.value !== url) return;
+                  setCopied(success);
+                  setError(success ? '' : 'Otomatik kopyalama engellendi. Seçili bağlantıyı cihazınızın Kopyala komutuyla kopyalayabilirsiniz.');
                 }}
               >
                 {copied ? 'Kopyalandı' : 'Bağlantıyı kopyala'}
