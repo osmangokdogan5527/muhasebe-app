@@ -274,7 +274,12 @@ service cloud.firestore {
         && (data.rows.size() == 0 || (
           data.rows[0] is map
           && data.rows[0].keys().hasAll(['date', 'document', 'type', 'amount', 'collection'])
-          && data.rows[0].keys().hasOnly(['date', 'document', 'type', 'amount', 'collection'])
+          && data.rows[0].keys().hasOnly(['date', 'document', 'type', 'amount', 'collection', 'description', 'debit', 'credit', 'balanceAfter'])
+          && data.rows[0].get('description', '') is string
+          && data.rows[0].get('description', '').size() <= 160
+          && data.rows[0].get('debit', 0) is number
+          && data.rows[0].get('credit', 0) is number
+          && data.rows[0].get('balanceAfter', 0) is number
           && data.rows[0].date is string && data.rows[0].date.size() <= 32
           && data.rows[0].document is string && data.rows[0].document.size() <= 100
           && data.rows[0].type is string && data.rows[0].type.size() <= 40

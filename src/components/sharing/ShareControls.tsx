@@ -13,6 +13,15 @@ import {
 type ShareState = { token: string | null };
 
 function buildShareUrl(token: string): string {
+  const brandedBase = import.meta.env.VITE_STATEMENT_PUBLIC_URL?.trim();
+  if (brandedBase) {
+    const url = new URL(brandedBase);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+      throw new Error('Ekstre yayın adresi geçersiz.');
+    }
+    url.hash = 'ekstre/' + token;
+    return url.href;
+  }
   const baseUrl = window.location.protocol.startsWith('http')
     ? `${window.location.origin}${window.location.pathname}`
     : 'https://osmangokdogan5527.github.io/muhasebe-app/';

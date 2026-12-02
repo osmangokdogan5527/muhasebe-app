@@ -1,5 +1,5 @@
 .storm-statement {min-height:100dvh;background:#f5f3f4;color:#282127;padding:clamp(12px,4vw,52px);font-family:inherit}
-.storm-sheet {max-width:880px;margin:auto;background:white;border:1px solid #e5dcdf;border-radius:20px;overflow:hidden;box-shadow:0 12px 44px #471c2110}
+.storm-sheet {max-width:1160px;margin:auto;background:white;border:1px solid #e5dcdf;border-radius:20px;overflow:hidden;box-shadow:0 12px 44px #471c2110}
 .storm-brand,.storm-summary,.storm-history {padding:20px clamp(16px,4vw,36px)}
 .storm-brand,.storm-brand>div,.storm-summary {display:flex;align-items:center;justify-content:space-between;gap:12px}
 .storm-brand>div {justify-content:flex-start}
@@ -25,3 +25,8 @@
 .storm-history button {margin-top:16px;border:1px solid #dfc6ca;color:#941528;padding:9px 16px;border-radius:8px}
 .storm-message {padding:18px;color:#63555a}
 @media(max-width:520px){.storm-summary {align-items:start;flex-direction:column}.storm-total {margin-top:4px}.storm-sheet {border-radius:13px}.storm-history td {padding-block:10px}}
+
+.storm-table-scroll {overflow-x:auto}
+.storm-history table {min-width:720px}
+.storm-history td:nth-child(n+5),.storm-history th:nth-child(n+5) {text-align:right;white-space:nowrap}
+.storm-history td:nth-child(4) {overflow-wrap:anywhere;min-width:130px}

@@ -237,7 +237,9 @@ ipcMain.on('download-update', () => {
 
 ipcMain.handle('copy-statement-link', (event, link) => {
   if (!mainWindow || event.senderFrame !== mainWindow.webContents.mainFrame) return false;
-  if (typeof link !== 'string' || !/^https:\/\/osmangokdogan5527\.github\.io\/muhasebe-app\/#ekstre\/[a-f0-9]{64}$/.test(link)) return false;
+  if (typeof link !== 'string' || !URL.canParse(link)) return false;
+  const url = new URL(link);
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || !/^#ekstre\/[a-f0-9]{64}$/.test(url.hash)) return false;
   clipboard.writeText(link);
   return true;
 });

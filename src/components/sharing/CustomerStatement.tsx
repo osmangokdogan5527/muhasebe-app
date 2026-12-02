@@ -65,12 +65,15 @@ export function CustomerStatement({ token }: { token: string }) {
 
   const money = (v: number) =>
     new Intl.NumberFormat('tr-TR', { style: 'currency', currency: statement?.currency || 'TRY' }).format(v);
-  const last = rows.find(row => row.collection);
+  const shown = rows.slice(0, visible).reverse();
+  const first = shown[0];
+  const carried = first?.balanceAfter === undefined ? undefined : first.balanceAfter - (first.debit || 0) + (first.credit || 0);
+  const balanceText = (value: number) => value === 0 ? money(0) : money(Math.abs(value)) + (value > 0 ? ' borç' : ' alacak');
 
   return <main className="storm-statement">
     <div className="storm-sheet">
       <header className="storm-brand">
-        <div><img src="./icons/icon-192.png" alt="" /><strong>Storm <small>Ön Muhasebe</small></strong></div>
+        <div><img src="./icons/icon-192.png" alt="" /><strong>Storm Muhasebe</strong></div>
         {statement && <span className="storm-live">● Canlı</span>}
       </header>
       <section className="storm-summary">
@@ -83,14 +86,19 @@ export function CustomerStatement({ token }: { token: string }) {
       </section>
       {!statement && <p role="status" className="storm-message">{status}</p>}
       {statement && <section className="storm-history">
-        {last && <p className="storm-receipt"><b>Son tahsilat</b> {formatDate(last.date)} · {money(last.amount)}</p>}
-        <h2>Hesap hareketleri</h2>
+        <h2>Hesap ekstresi</h2>
         {rows.length === 0 ? <p className="storm-message">Son bir yılda hesap hareketi yok.</p> :
-          <table><thead><tr><th>Tarih</th><th>İşlem / Evrak no</th><th>Tutar</th></tr></thead>
-          <tbody>{rows.slice(0, visible).map((r,i) => <tr key={i}><td>{formatDate(r.date)}</td>
-            <td><strong>{r.type}</strong>{r.document && <small>{r.document}</small>}</td>
-            <td className={r.collection ? 'storm-paid' : ''}>{money(r.amount)}</td></tr>)}</tbody></table>}
-        {rows.length > visible && <button onClick={() => setVisible(count => count + PAGE_SIZE)}>Daha fazla hareket göster</button>}
+          <div className="storm-table-scroll"><table><thead><tr>
+            {['Tarih', 'İşlem türü', 'Evrak no', 'Açıklama', 'Borç', 'Alacak', 'Kalan bakiye'].map(title => <th scope="col" key={title}>{title}</th>)}
+          </tr></thead><tbody>
+            {carried !== undefined && <tr><td colSpan={6}>Gösterilen ilk işlem öncesi devreden bakiye</td><td>{balanceText(carried)}</td></tr>}
+            {shown.map((r,i) => <tr key={i}><td>{formatDate(r.date)}</td><td>{r.type}</td>
+              <td>{r.document || '—'}</td><td>{r.description || '—'}</td>
+              {r.balanceAfter !== undefined ? <><td>{r.debit ? money(r.debit) : '—'}</td>
+                <td className="storm-paid">{r.credit ? money(r.credit) : '—'}</td><td>{balanceText(r.balanceAfter)}</td></> :
+                <td colSpan={3}>İşlem tutarı · {money(r.amount)}</td>}</tr>)}
+          </tbody></table></div>}
+        {rows.length > visible && <button onClick={() => setVisible(count => count + PAGE_SIZE)}>Önceki hareketleri göster</button>}
       </section>}
     </div>
   </main>;

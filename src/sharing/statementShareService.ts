@@ -10,6 +10,8 @@ import {
   writeBatch,
   Firestore,
 } from 'firebase/firestore';
+import { compareTransactions, transactionBalanceEffect, transactionTypeLabel } from '../utils/cariLedger';
+import { roundMoney } from '../utils/invoiceMath';
 import { statementYear } from '../utils/dateUtils';
 import type { Cari, Transaction } from '../types';
 import { logError } from '../utils/errorLogger';
@@ -20,6 +22,10 @@ export interface PublicStatementRow {
   type: string;
   amount: number;
   collection: boolean;
+  description?: string;
+  debit?: number;
+  credit?: number;
+  balanceAfter?: number;
 }
 
 export interface PublicStatementData {
@@ -56,26 +62,27 @@ export function generateShareToken(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export function buildPublicStatementRows(transactions: Transaction[]): PublicStatementRow[] {
-  const mapped: Array<PublicStatementRow & { order: string }> = [];
+export function buildPublicStatementRows(transactions: Transaction[], currentBalance: number): PublicStatementRow[] {
+  const rows: PublicStatementRow[] = [];
   const { start, end } = statementYear();
-  for (const t of transactions) {
-    if (!t || !t.date || t.date < start || t.date > end || typeof t.type !== 'string' || !Object.prototype.hasOwnProperty.call(TX_LABELS, t.type)) {
-      continue;
-    }
-    const adjustment = t.account === '' && (t.type === 'collection' || t.type === 'payment');
-    const rawAmount = Number(t.convertedAmount || t.amount);
-    mapped.push({
-      date: String(t.date || '').slice(0, 32),
-      order: String(t.createdAt || ''),
-      document: String(t.invoiceNo || '').slice(0, 100),
-      type: String(adjustment ? 'Bakiye düzeltmesi' : TX_LABELS[t.type]).slice(0, 40),
-      amount: Number.isFinite(rawAmount) ? rawAmount : 0,
-      collection: t.type === 'collection' && !adjustment,
+  const ordered = transactions.filter(t => t && t.date >= start && Object.hasOwn(TX_LABELS, t.type))
+    .sort(compareTransactions).reverse();
+  let balance = roundMoney(currentBalance);
+  for (const t of ordered) {
+    const effect = roundMoney(transactionBalanceEffect(t));
+    const after = balance;
+    balance = roundMoney(balance - effect);
+    if (t.date > end) continue;
+    const label = transactionTypeLabel(t);
+    rows.push({
+      date: t.date, document: (t.invoiceNo || '').slice(0, 100), type: label,
+      amount: Math.abs(effect), collection: label.endsWith('Tahsilat'),
+      description: (t.description || t.items?.map(item => item.name).join(', ') || '').slice(0, 160),
+      debit: Math.max(0, effect), credit: Math.max(0, -effect), balanceAfter: after,
     });
+    if (rows.length === MAX_PUBLIC_STATEMENT_ROWS) break;
   }
-  mapped.sort((a, b) => b.date.localeCompare(a.date) || b.order.localeCompare(a.order));
-  return mapped.slice(0, MAX_PUBLIC_STATEMENT_ROWS).map(({ order: _order, ...row }) => row);
+  return rows;
 }
 
 export function buildPublicStatementPayload(
@@ -94,7 +101,7 @@ export function buildPublicStatementPayload(
     customerName,
     currency,
     balance: Number.isFinite(rawBalance) ? rawBalance : 0,
-    rows: buildPublicStatementRows(transactions),
+    rows: buildPublicStatementRows(transactions, Number.isFinite(rawBalance) ? rawBalance : 0),
     updatedAt: new Date().toISOString().slice(0, 64),
   };
 }
@@ -114,10 +121,10 @@ async function fetchCariAndTransactions(db: Firestore, tenantId: string, cariId:
   }
   const cari = { id: cariSnap.id, ...cariSnap.data() } as Cari;
   const customerQuery = query(collection(db, 'users', tenantId, 'islemler'), where('cariId', '==', cariId));
-  const { start, end } = statementYear();
+  const { start } = statementYear();
   let txSnap;
   try {
-    txSnap = await getDocs(query(customerQuery, where('date', '>=', start), where('date', '<=', end)));
+    txSnap = await getDocs(query(customerQuery, where('date', '>=', start)));
   } catch (error) {
     // Eski kurulumlarda birleşik indeks henüz hazır olmayabilir.
     if ((error as { code?: string }).code !== 'failed-precondition') throw error;
