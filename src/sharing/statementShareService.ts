@@ -145,6 +145,22 @@ export async function getStatementShareToken(db: Firestore, tenantId: string, ca
   }
 }
 
+async function writeCompatibleStatement(
+  payload: PublicStatementData,
+  write: (data: PublicStatementData) => Promise<void>,
+): Promise<void> {
+  try {
+    await write(payload);
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'permission-denied' || !payload.rows.length) throw error;
+    // Eski firma kuralları yalnızca 2.2.0 satır alanlarına izin verir.
+    const rows = payload.rows.map(({ date, document, type, amount, collection }) => ({
+      date, document, type, amount, collection,
+    }));
+    await write({ ...payload, rows });
+  }
+}
+
 export async function issueStatementShare(db: Firestore, tenantId: string, cariId: string): Promise<string> {
   try {
     const ledger = await fetchCariAndTransactions(db, tenantId, cariId);
@@ -152,13 +168,13 @@ export async function issueStatementShare(db: Firestore, tenantId: string, cariI
     const newToken = generateShareToken();
     const payload = buildPublicStatementPayload(newToken, tenantId, ledger.cari, ledger.transactions);
     const mapping = shareMappingRef(db, tenantId, cariId);
-    await runTransaction(db, async tx => {
+    await writeCompatibleStatement(payload, data => runTransaction(db, async tx => {
       const current = await tx.get(mapping);
       const previous = current.data()?.token;
       if (isValidShareToken(previous)) tx.delete(publicStatementRef(db, previous));
-      tx.set(publicStatementRef(db, newToken), payload);
+      tx.set(publicStatementRef(db, newToken), data);
       tx.set(mapping, { cariId, token: newToken, updatedAt: payload.updatedAt });
-    });
+    }));
     return newToken;
   } catch (err) {
     logError(err instanceof Error ? err : new Error(String(err)), 'statementShareService.issueStatementShare');
@@ -192,16 +208,18 @@ export async function syncSharedStatementIfActive(db: Firestore, tenantId: strin
     if (!isValidShareToken(token)) return;
 
     const { cari, transactions } = await fetchCariAndTransactions(db, tenantId, trimmedCariId);
-    await runTransaction(db, async tx => {
+    const update = (data: PublicStatementData | null) => runTransaction(db, async tx => {
       const active = await tx.get(mappingRef);
       if (active.data()?.token !== token) return;
-      if (cari) {
-        tx.set(publicStatementRef(db, token), buildPublicStatementPayload(token, tenantId, cari, transactions));
+      if (data) {
+        tx.set(publicStatementRef(db, token), data);
       } else {
         tx.delete(publicStatementRef(db, token));
         tx.delete(mappingRef);
       }
     });
+    if (cari) await writeCompatibleStatement(buildPublicStatementPayload(token, tenantId, cari, transactions), update);
+    else await update(null);
   } catch (err) {
     logError(err instanceof Error ? err : new Error(String(err)), 'statementShareService.syncSharedStatementIfActive');
   }
