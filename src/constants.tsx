@@ -443,12 +443,12 @@ export const StormLogo = ({
   );
 };
 
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.5.0';
 
 export const CHANGELOG = {
   version: APP_VERSION,
-  features: ["Geciken, bugünkü ve bu haftaki tahsilat sözleri tek listede. Kısmi tahsilat, kalan tutarı otomatik düşürür; TL ve döviz ayrı gösterilir.", "Windows ve telefon ana ekranında aynı lacivert Pusula simgesi kullanılır. Telefon menüsü masaüstüyle aynı marka görünümünü taşır."],
-  fixes: ["Açıklaması boş olan müşteri ekstresi satırlarında varsa ürün adı gösterilir."]
+  features: ["Cariler → Akıllı PDF Aktarım ile metin seçilebilen bakiye PDF’lerinden yeni müşteri kartları ve açılış bakiyeleri eklenebilir.", "Kaydetmeden önce bakiye yönü ve para birimi görünür. Eşleşen müşteriler değişmez; taranmış belgeler desteklenmez."],
+  fixes: []
 };
 
 export const COLOR_PRESETS = [
@@ -688,6 +688,7 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
+  { version: "2.5.0", date: "08.12.2026", changes: ["Cariler → Akıllı PDF Aktarım ile metin seçilebilen bakiye PDF’lerinden yeni müşteri kartları ve açılış bakiyeleri eklenebilir.", "Kaydetmeden önce bakiye yönü ve para birimi görünür. Eşleşen müşteriler değişmez; taranmış belgeler desteklenmez."] },
   { version: "2.4.0", date: "08.12.2026", changes: ["Geciken, bugünkü ve bu haftaki tahsilat sözleri tek listede. Kısmi tahsilat, kalan tutarı otomatik düşürür; TL ve döviz ayrı gösterilir.", "Windows ve telefon ana ekranında aynı lacivert Pusula simgesi kullanılır. Telefon menüsü masaüstüyle aynı marka görünümünü taşır.", "Açıklaması boş olan müşteri ekstresi satırlarında varsa ürün adı gösterilir."] },
   { version: "2.3.1", date: "08.12.2026", changes: ["Müşteri ekstresi bağlantısı artık kişisel GitHub adresi yerine Storm Ekstre adresiyle kopyalanır."] },
   { version: "2.3.0", date: "02.12.2026", changes: ["Canlı ekstre bağlantısını kopyalama düğmesi Windows uygulamasında sistem panosunu kullanır. Web sürümü alternatif pano yöntemlerini destekler.", "Müşteri ekstresinde açıklama, borç, alacak ve her işlemden sonra kalan bakiye tarih sırasıyla gösterilir."] },
