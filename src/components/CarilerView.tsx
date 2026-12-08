@@ -1,3 +1,4 @@
+import { PdfCariImportModal } from './cariler/PdfCariImportModal';
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { VirtualTableBody } from './VirtualTableBody';
 import { CariModal } from './cariler/CariModal';
@@ -115,6 +116,7 @@ function CarilerView({
   const [ekstreType, setEkstreType] = useState<"summary" | "detailed">("summary");
   const [deleteConfirmCari, setDeleteConfirmCari] = useState<Cari | null>(null);
   const [isExcelImportModalOpen, setIsExcelImportModalOpen] = useState(false);
+  const [isPdfImportOpen, setIsPdfImportOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -538,6 +540,14 @@ function CarilerView({
             <span className="inline-block">Akıllı Excel Aktarım</span>
           </button>
           <button
+            type="button"
+            onClick={() => setIsPdfImportOpen(true)}
+            className="flex items-center gap-2 rounded-lg border border-white/10 bg-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-slate-700"
+          >
+            <Sparkles size={16} className="shrink-0 text-teal-400" />
+            <span>Akıllı PDF Aktarım</span>
+          </button>
+          <button
             id="btn-add-cari"
           onClick={handleOpenCreateModal}
           className="flex items-center gap-2 bg-teal-500 hover:bg-teal-600 text-black text-xs font-semibold uppercase tracking-wider px-4 py-3 rounded-lg transition duration-150 shadow-[0_0_12px_rgba(45,212,191,0.2)] cursor-pointer"
@@ -889,6 +899,14 @@ function CarilerView({
         onSuccess={() => setIsExcelImportModalOpen(false)}
         showToast={showToast || (() => {})}
       />
+
+      {isPdfImportOpen && (
+        <PdfCariImportModal
+          existingNames={cariler.map(cari => cari.name)}
+          onClose={() => setIsPdfImportOpen(false)}
+          notify={showToast || (() => {})}
+        />
+      )}
 
       {/* Add / Edit Cari Modal */}
       <CariModal

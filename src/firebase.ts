@@ -1,3 +1,4 @@
+import { classifyPdfDuplicates, pdfCariKey, type PdfBalanceRow } from './utils/pdfBalanceTable';
 import { collectionPromiseId } from './utils/collectionList';
 import type { DocumentData, DocumentReference, UpdateData, WithFieldValue } from 'firebase/firestore';
 import { initializeApp } from 'firebase/app';
@@ -17,6 +18,7 @@ import {
   orderBy,
   runTransaction,
   getDocs,
+  getDocsFromServer,
   setLogLevel,
   getDoc,
   getDocFromCache,
@@ -475,6 +477,51 @@ export async function saveCari(cari: Omit<Cari, 'id'>, id?: string) {
     handleFirestoreError(error, id ? OperationType.UPDATE : OperationType.CREATE, `${getPath(CARILER_COLL)}/${id || 'new'}`);
     throw error;
   }
+}
+
+/** PDF açılış bakiyesi gerçek satış/tahsilat oluşturmaz. Bu işlem yalnızca yeni cari kartı yazar. */
+export async function importPdfOpeningBalances(rows: readonly PdfBalanceRow[]): Promise<{ added: number; skipped: number }> {
+  if (!rows.length || rows.length > 100 || rows.some(row => {
+    const cents = row.openingBalance * 100;
+    return !pdfCariKey(row.name) || row.name.length > 160 || !['TRY', 'EUR', 'USD'].includes(row.currency)
+      || !Number.isFinite(cents) || Math.abs(cents) > 999999999999
+      || Math.abs(cents - Math.round(cents)) > 0.0002;
+  })) throw new Error('Geçersiz PDF aktarım satırı.');
+  const tenant = currentUserId;
+  const actorUid = auth.currentUser?.uid;
+  if (!tenant || !actorUid || auth.currentUser?.email?.toLowerCase() !== `${tenant}@storm.com`) throw new Error('Geçerli firma oturumu gerekli.');
+  const target = collection(db, getPath(CARILER_COLL));
+  const stamps = stampFields(true);
+  const source = await getDocsFromServer(target);
+  const duplicates = classifyPdfDuplicates([...rows], source.docs.map(item => String(item.get('name') || '')));
+  const now = new Date().toISOString();
+  const candidates = await Promise.all(rows.filter(row => !duplicates.has(row.id)).map(async row => {
+    // Aynı adlı PDF kaydı iki cihazdan eşzamanlı gönderilirse aynı hedef belgeye gider.
+    const key = new TextEncoder().encode(pdfCariKey(row.name));
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', key));
+    const hex = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+    return { row, ref: doc(target, 'pdf_' + hex), code: 'PDF-' + hex.slice(0, 12).toUpperCase() };
+  }));
+  if (!candidates.length) return { added: 0, skipped: rows.length };
+  const added = await runTransaction(db, async tx => {
+    if (currentUserId !== tenant || auth.currentUser?.uid !== actorUid) throw new Error('Firma oturumu değişti.');
+    const snapshots = await Promise.all(candidates.map(candidate => tx.get(candidate.ref)));
+    if (currentUserId !== tenant || auth.currentUser?.uid !== actorUid) throw new Error('Firma oturumu değişti.');
+    let count = 0;
+    candidates.forEach(({ row, ref, code }, i) => {
+      if (snapshots[i].exists()) return;
+      const account: Cari = {
+        id: ref.id, name: row.name.trim(), code, type: 'customer',
+        phone: '', email: '', address: '', createdAt: now, isActive: true,
+        openingBalance: row.openingBalance, balance: row.openingBalance, currency: row.currency,
+      };
+      tx.set(ref, cleanUndefined({ ...account, ...stamps }));
+      count++;
+    });
+    return count;
+  });
+  if (added && currentUserId === tenant) recordActivity({ category: 'cari', action: 'import', title: `PDF’den ${added} cari içe aktarıldı` });
+  return { added, skipped: rows.length - added };
 }
 
 export async function deleteCari(id: string) {
