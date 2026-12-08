@@ -1,11 +1,12 @@
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { PDF_IMPORT_MAX_ROWS, parsePdfBalancePages, type PdfCell, type PdfBalanceReview } from './pdfBalanceTable';
 
 export async function readPdfBalances(file: File): Promise<PdfBalanceReview> {
   if (!/\.pdf$/i.test(file.name) || file.size > 5 * 1024 * 1024) throw new Error('En fazla 5 MB boyutunda bir PDF seç.');
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!new TextDecoder().decode(bytes.subarray(0, 8)).startsWith('%PDF-')) throw new Error('Bu dosya geçerli bir PDF değil.');
-  const [pdf, worker] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
-  pdf.GlobalWorkerOptions.workerSrc = worker.default;
+  const pdf = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  pdf.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   const task = pdf.getDocument({ data: bytes, useSystemFonts: false, stopAtErrors: true });
   try {
     const document = await task.promise;
