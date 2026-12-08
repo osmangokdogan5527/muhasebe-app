@@ -443,12 +443,12 @@ export const StormLogo = ({
   );
 };
 
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.5.1';
 
 export const CHANGELOG = {
   version: APP_VERSION,
-  features: ["Cariler → Akıllı PDF Aktarım ile metin seçilebilen bakiye PDF’lerinden yeni müşteri kartları ve açılış bakiyeleri eklenebilir.", "Kaydetmeden önce bakiye yönü ve para birimi görünür. Eşleşen müşteriler değişmez; taranmış belgeler desteklenmez."],
-  fixes: []
+  features: ["Tanınmayan başlıklarda Ayarlar’daki Google Gemini anahtarı kullanılabilir. Yalnızca izin verilen sütun başlıkları gönderilir; müşteri bilgileri ve tutarlar Gemini’ye gönderilmez."],
+  fixes: ["Akıllı PDF Aktarım, KPB ve Döviz Bakiyesi sütunları olan Bakiyeler Listesi raporlarını okuyabilir. Aynı bakiye iki kez yazılmaz."]
 };
 
 export const COLOR_PRESETS = [
@@ -688,6 +688,7 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
+  { version: "2.5.1", date: "08.12.2026", changes: ["Akıllı PDF Aktarım, KPB ve Döviz Bakiyesi sütunları olan Bakiyeler Listesi raporlarını okuyabilir. Aynı bakiye iki kez yazılmaz.", "Tanınmayan başlıklarda Ayarlar’daki Google Gemini anahtarı kullanılabilir. Yalnızca izin verilen sütun başlıkları gönderilir; müşteri bilgileri ve tutarlar Gemini’ye gönderilmez."] },
   { version: "2.5.0", date: "08.12.2026", changes: ["Cariler → Akıllı PDF Aktarım ile metin seçilebilen bakiye PDF’lerinden yeni müşteri kartları ve açılış bakiyeleri eklenebilir.", "Kaydetmeden önce bakiye yönü ve para birimi görünür. Eşleşen müşteriler değişmez; taranmış belgeler desteklenmez."] },
   { version: "2.4.0", date: "08.12.2026", changes: ["Geciken, bugünkü ve bu haftaki tahsilat sözleri tek listede. Kısmi tahsilat, kalan tutarı otomatik düşürür; TL ve döviz ayrı gösterilir.", "Windows ve telefon ana ekranında aynı lacivert Pusula simgesi kullanılır. Telefon menüsü masaüstüyle aynı marka görünümünü taşır.", "Açıklaması boş olan müşteri ekstresi satırlarında varsa ürün adı gösterilir."] },
   { version: "2.3.1", date: "08.12.2026", changes: ["Müşteri ekstresi bağlantısı artık kişisel GitHub adresi yerine Storm Ekstre adresiyle kopyalanır."] },

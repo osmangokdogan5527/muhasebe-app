@@ -1,11 +1,12 @@
-import { parsePdfBalancePages, type PdfCell, type PdfBalanceReview } from './pdfBalanceTable';
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import { PDF_IMPORT_MAX_ROWS, parsePdfBalancePages, type PdfCell, type PdfBalanceReview } from './pdfBalanceTable';
 
 export async function readPdfBalances(file: File): Promise<PdfBalanceReview> {
   if (!/\.pdf$/i.test(file.name) || file.size > 5 * 1024 * 1024) throw new Error('En fazla 5 MB boyutunda bir PDF seç.');
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!new TextDecoder().decode(bytes.subarray(0, 8)).startsWith('%PDF-')) throw new Error('Bu dosya geçerli bir PDF değil.');
-  const [pdf, worker] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
-  pdf.GlobalWorkerOptions.workerSrc = worker.default;
+  const pdf = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  pdf.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   const task = pdf.getDocument({ data: bytes, useSystemFonts: false, stopAtErrors: true });
   try {
     const document = await task.promise;
@@ -21,9 +22,18 @@ export async function readPdfBalances(file: File): Promise<PdfBalanceReview> {
       page.cleanup();
     }
     if (pages.every(page => page.every(item => !item.text.trim()))) throw new Error('Bu PDF’de seçilebilir metin bulunamadı. Taranmış belgeler bu taslakta desteklenmiyor.');
-    const result = parsePdfBalancePages(pages);
-    if (result.rows.length > 100) throw new Error('Tek seferde en fazla 100 cari aktarılabilir. PDF’yi daha küçük dosyalara böl.');
-    if (!result.rows.length) result.warnings.push('Aktarılabilir bakiye bulunamadı. Cari adı, para birimi ve Borç/Alacak sütunları veya açık bakiye yönü olmalı.');
+    let result = parsePdfBalancePages(pages);
+    if (result.unrecognizedPages?.length) {
+      const { suggestPdfHeaders } = await import('./pdfGeminiHeaders');
+      const fallback = await suggestPdfHeaders(pages, result.unrecognizedPages);
+      if (fallback.mapped.size) {
+        result = parsePdfBalancePages(pages, fallback.mapped);
+        result.geminiMapped = true;
+      }
+      if (fallback.message) result.warnings.push(fallback.message);
+    }
+    if (result.rows.length > PDF_IMPORT_MAX_ROWS) throw new Error(`Tek seferde en fazla ${PDF_IMPORT_MAX_ROWS} cari aktarılabilir. PDF’yi daha küçük dosyalara böl.`);
+    if (!result.rows.length) result.warnings.push('Aktarılabilir bakiye bulunamadı. Cari adı, para birimi ve açık bakiye yönü olmalı. KPB/Döviz bakiyeleri uyuşmuyorsa döviz sütununda para birimi aranır.');
     return result;
   } catch (e) {
     if (e instanceof Error && e.name==='PasswordException') throw new Error('Şifreli PDF desteklenmiyor. Şifresiz bir kopya seç.');
