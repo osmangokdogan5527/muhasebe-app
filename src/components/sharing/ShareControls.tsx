@@ -13,19 +13,13 @@ import {
 type ShareState = { token: string | null };
 
 function buildShareUrl(token: string): string {
-  const brandedBase = import.meta.env.VITE_STATEMENT_PUBLIC_URL?.trim();
-  if (brandedBase) {
-    const url = new URL(brandedBase);
-    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
-      throw new Error('Ekstre yayın adresi geçersiz.');
-    }
-    url.hash = 'ekstre/' + token;
-    return url.href;
+  const brandedBase = import.meta.env.VITE_STATEMENT_PUBLIC_URL?.trim() || 'https://storm-ekstre.web.app/';
+  const url = new URL(brandedBase);
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+    throw new Error('Ekstre yayın adresi geçersiz.');
   }
-  const baseUrl = window.location.protocol.startsWith('http')
-    ? `${window.location.origin}${window.location.pathname}`
-    : 'https://osmangokdogan5527.github.io/muhasebe-app/';
-  return `${baseUrl}#ekstre/${token}`;
+  url.hash = 'ekstre/' + token;
+  return url.href;
 }
 
 export function ShareControls({ cariId, name, onClose }: { cariId: string; name: string; onClose: () => void }) {
