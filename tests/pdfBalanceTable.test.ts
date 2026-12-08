@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyPdfDuplicates, onlyPdfHeaderLabels, verifyPdfSuggestedMapping, parsePdfBalancePages, parsePdfMoney, type PdfCell } from '../src/utils/pdfBalanceTable';
+import { classifyPdfDuplicates, makePdfManualRow, onlyPdfHeaderLabels, verifyPdfSuggestedMapping, parsePdfBalancePages, parsePdfMoney, type PdfCell } from '../src/utils/pdfBalanceTable';
 
 const line=(y:number, parts: Array<[number,string]>):PdfCell[]=>parts.map(([x,text])=>({x,y,text,width:text.length*5}));
 test('reads TL, USD and EUR with strict Turkish/English grouping and rejects mixed currency',()=>{
@@ -114,4 +114,50 @@ test('50-page reports keep all 1,200 rows and identify an ambiguous movement sep
   assert.equal(review.issues?.[0].sourceCode,'CR1300');
   assert.match(review.issues?.[0].reason || '',/tutarları farklı/);
   assert.equal(review.rows.find(row=>row.name==='Deneme 1300'),undefined);
+});
+
+test('Turkish display names and symbols keep TRY, USD and EUR distinct',()=>{
+  assert.equal(parsePdfMoney('825,40 Türk Lirası')?.unit,'TRY');
+  assert.equal(parsePdfMoney('₺825,40')?.cents,82540);
+  assert.equal(parsePdfMoney('ABD Doları 24,50')?.unit,'USD');
+  assert.equal(parsePdfMoney('US$24.50')?.cents,2450);
+  assert.equal(parsePdfMoney('20 Avro')?.unit,'EUR');
+  assert.equal(parsePdfMoney('€20')?.cents,2000);
+  assert.equal(parsePdfMoney('USD 20 Euro'),null);
+  assert.equal(parsePdfMoney('C$ 30'),null);
+  assert.equal(parsePdfMoney('30 Kanada Doları'),null);
+});
+test('mixed TL, USD and EUR PDF uses explicitly labeled native values without using TL equivalent',()=>{
+  const p=[
+    ...line(740,[[40,'Cari Kodu'],[102,'Adı Soyadı'],[190,'Ticari Unvanı'],[315,'KPB Bakiyesi'],[391,'Valör'],[445,'Döviz Bakiyesi'],[551,'Döviz Cinsi']]),
+    ...line(718,[[43,'CR401'],[191,'Deneme TL'],[318,'1.100,00 B']]),
+    ...line(708,[[338,'TL'],[446,'1.100,00 B'],[552,'TRY']]),
+    ...line(680,[[43,'CR402'],[191,'Deneme USD'],[318,'13.000,00 B']]),
+    ...line(670,[[338,'TL'],[446,'450,25 B'],[552,'ABD Doları']]),
+    ...line(652,[[43,'CR403'],[191,'Deneme EUR'],[318,'18.000,00 A']]),
+    ...line(642,[[338,'TL'],[446,'610,70 A'],[552,'Euro']]),
+    ...line(624,[[43,'CR404'],[191,'Çelişen para birimi'],[318,'900,00 B']]),
+    ...line(614,[[338,'TL'],[446,'25,00 USD B'],[552,'Euro']]),
+  ];
+  const r=parsePdfBalancePages([p]);
+  assert.deepEqual(r.rows.map(x=>[x.name,x.openingBalance,x.currency]),[['Deneme TL',1100,'TRY'],['Deneme USD',450.25,'USD'],['Deneme EUR',-610.7,'EUR']]);
+  assert.equal(r.issues?.length,1);
+});
+test('currency label in parentheses or in generic table rows stays explicit',()=>{
+  const p=[
+    ...line(740,[[40,'Cari Adı'],[240,'Bakiye (Avro)'],[370,'Yön']]),
+    ...line(720,[[40,'Deneme Önizleme'],[240,'254,29'],[370,'A']]),
+  ];
+  assert.deepEqual(parsePdfBalancePages([p]).rows.map(r=>[r.openingBalance,r.currency]),[[-254.29,'EUR']]);
+});
+
+
+test('manual row correction requires currency, direction and a plain exact amount',()=>{
+  const source={id:'1:5',page:1};
+  const fields={name:'Deneme Düzeltilen',amount:'608,25',direction:'credit',currency:'EUR'};
+  assert.deepEqual(makePdfManualRow(source,fields),{...source,name:fields.name,openingBalance:-608.25,currency:'EUR'});
+  assert.equal(makePdfManualRow(source,{...fields,amount:'-608,25'}),null);
+  assert.equal(makePdfManualRow(source,{...fields,amount:'608,25 USD'}),null);
+  assert.equal(makePdfManualRow(source,{...fields,currency:''}),null);
+  assert.equal(makePdfManualRow(source,{...fields,direction:''}),null);
 });

@@ -13,3 +13,7 @@ Taranmış PDF/OCR ve gerçek kullanıcı belge biçimleri henüz doğrulanmadı
 Tanınmayan tablolar için, varsa Ayarlar’daki Google Gemini anahtarıyla yalnızca izin listesindeki sütun başlıklarından eşleştirme önerisi alınır. Gemini müşteri adını, tutarı veya yönü tahmin etmez; öneri bilinen sütun anlamlarıyla doğrulanmazsa kullanılmaz. Bilinen raporlarda API çağrısı yapılmaz.
 
 **Uzun raporlar:** Tek dosyada sayfa ilerlemesi ve gruplu yazma ilerlemesi gösterilir. Okunan ve incelenecek satırlar ayrı, sayfalı listelerde gösterilir. Eksik okunan dosyalarda kısmi aktarım ayrıca onaylanır. İndirilebilir sorun özetinde cari adı, kodu, dosya adı ve bakiye bulunmaz.
+
+TL/TRY/Türk Lirası, USD/ABD Doları/Dolar ve EUR/Euro/Avro yazımları ayrılır. Açıkça yazılmış Döviz Cinsi alanı orijinal bakiyeyi belirleyebilir. Çelişen para biriminde kayıt atlanır; TL karşılığına dönüştürme ve otomatik kur hesabı yapılmaz. Seçilen cari sayısı önizlemede üç para birimi için ayrı ayrı gösterilir.
+
+**Elle düzeltme:** Okunan veya incelenecek bir satırda Düzelt düğmesi adı, tutarı, yönü ve para birimini yalnızca önizlemede değiştirir. Onaya kadar hiçbir cari yazılmaz.

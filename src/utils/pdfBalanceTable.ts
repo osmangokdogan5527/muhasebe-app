@@ -4,35 +4,51 @@ export const PDF_IMPORT_MAX_MB = 25;
 export type PdfCurrency = 'TRY' | 'USD' | 'EUR';
 export type PdfCell = { x: number; y: number; width: number; text: string };
 export type PdfBalanceRow = { id: string; page: number; name: string; openingBalance: number; currency: PdfCurrency };
-export type PdfImportIssue = { id: string; page: number; name?: string; sourceCode?: string; reason: string };
+export type PdfImportIssue = { id: string; page: number; name?: string; sourceCode?: string; sourceBalance?: string; reason: string };
 export type PdfBalanceReview = { issues?: PdfImportIssue[]; rows: PdfBalanceRow[]; warnings: string[]; unrecognizedPages?: number[]; geminiMapped?: boolean };
 type Header = { x: number; kind: 'name' | 'balance' | 'debit' | 'credit' | 'currency' | 'direction' | 'other'; unit?: PdfCurrency };
 
 const norm = (s: string) => s.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i').replace(/\s+/g, ' ').trim();
 export const pdfCariKey = (s: string) => norm(s).replace(/[^\p{L}\p{N}]/gu, '');
 const docTotal = /^(?:genel\s+toplam|ara\s+toplam|toplam(?:lar)?|sayfa\s+toplami|devir)(?:\s|$|:)/;
+const currencyToken = /\b(?:turk lirasi|turkish lira|abd dolari|amerikan dolari|us dollars?|tl|try|usd|eur|avro|euro|dolar|dolari)\b|\bus\s*\$|[₺$€]/gi;
+const unsupportedCurrency = /\b(?:gbp|chf|jpy|cad|aud|nzd|hkd|sgd|cny|aed|sar|rub|kwd)\b|[£¥₽]|(?:\b(?:au|ca|a|c|nz|hk|sg)\s*\$)|\b(?:kanada|avustralya|yeni zelanda|hong kong|singapur)\s+dolari\b/i;
 function currency(text: string): PdfCurrency | undefined {
-  const units = new Set<PdfCurrency>();
-  if (/(?:\b(?:try|tl)\b|₺)/i.test(text)) units.add('TRY');
-  if (/(?:\busd\b|\$)/i.test(text)) units.add('USD');
-  if (/(?:\beur\b|€)/i.test(text)) units.add('EUR');
+  const input = norm(text);
+  if (unsupportedCurrency.test(input)) return;
+  const matches = [...input.matchAll(currencyToken)].map(m=>m[0]);
+  const units = new Set<PdfCurrency>(matches.map(x =>
+    /^(?:tl|try|turk lirasi|turkish lira|₺)$/.test(x) ? 'TRY'
+    : /^(?:eur|avro|euro|€)$/.test(x) ? 'EUR' : 'USD'
+  ));
   return units.size === 1 ? [...units][0] : undefined;
 }
+function currencyLabel(text: string): PdfCurrency | undefined {
+  if (norm(text).replace(currencyToken, '').trim()) return;
+  return currency(text);
+}
+function splitCurrencyHeading(text: string): { label: string; unit?: PdfCurrency } {
+  const input = norm(text);
+  const parts = input.match(/^(.*?)\s*\(([^()]*)\)\s*$/);
+  const unit = parts ? currencyLabel(parts[2]) : undefined;
+  return unit && parts ? { label: parts[1].trim(), unit } : { label: input };
+}
 function head(text: string): Header['kind'] {
-  const key = norm(text).replace(/\s*\((?:tl|try|usd|eur|₺|\$|€)\)\s*$/, '');
+  const { label: key } = splitCurrencyHeading(text);
   if (/^(?:cari(?: (?:adi|unvani|hesap adi|hesap unvani))?|musteri(?: adi| unvani)?|unvan|hesap adi|firma adi)$/.test(key)) return 'name';
   if (/^(?:net |acilis |kalan )?bakiye$/.test(key)) return 'balance';
   if (/^(?:bakiye )?borc(?: bakiye(?:si)?)?$/.test(key)) return 'debit';
   if (/^(?:bakiye )?alacak(?: bakiye(?:si)?)?$/.test(key)) return 'credit';
-  if (/^(?:pb|doviz(?: cinsi)?|kur cinsi|para birimi)$/.test(key)) return 'currency';
+  if (/^(?:pb|doviz(?: cinsi| birimi| kodu)?|kur cinsi|para birimi)$/.test(key)) return 'currency';
   if (/^(?:yon|bakiye yonu|b\s*[/\-]\s*a|borc\s*[/\-]\s*alacak)$/.test(key)) return 'direction';
   return 'other';
 }
 export function parsePdfMoney(raw: string): { cents: number; explicit: boolean; unit?: PdfCurrency } | null {
-  const unit = currency(raw);
-  const matches = raw.match(/\b(?:TL|TRY|USD|EUR)\b|[₺$€]/gi);
-  if ((matches && !unit) || /\b(?:GBP|CHF|JPY)\b|[£¥]/i.test(raw)) return null;
-  let text = raw.replace(/\b(?:TL|TRY|USD|EUR)\b|[₺$€]/gi, '').replace(/\u2212/g, '-').trim();
+  const input = norm(raw);
+  const unit = currency(input);
+  const matches = input.match(currencyToken);
+  if ((matches && !unit) || unsupportedCurrency.test(input)) return null;
+  let text = input.replace(currencyToken, '').replace(/\u2212/g, '-').trim();
   const parens = /^\(.*\)$/.test(text);
   if (parens) text = text.slice(1,-1).trim();
   const sign = /^[+-]/.test(text) ? text[0] : undefined;
@@ -50,6 +66,18 @@ export function parsePdfMoney(raw: string): { cents: number; explicit: boolean; 
   if (!Number.isSafeInteger(cents) || cents > 999999999999) return null;
   return { cents: cents === 0 ? 0 : (parens || sign === '-' ? -cents : cents), explicit: Boolean(parens || sign), unit };
 }
+export type PdfManualFields = { name: string; amount: string; direction: string; currency: string };
+export function makePdfManualRow(source: Pick<PdfBalanceRow, 'id' | 'page'>, fields: PdfManualFields): PdfBalanceRow | null {
+  const name = fields.name.trim();
+  if (!/\p{L}/u.test(name) || name.length > 160) return null;
+  const unit = fields.currency;
+  if (unit !== 'TRY' && unit !== 'USD' && unit !== 'EUR') return null;
+  if (fields.direction !== 'debit' && fields.direction !== 'credit') return null;
+  const amount = parsePdfMoney(fields.amount);
+  if (!amount || amount.explicit || amount.unit || amount.cents < 0) return null;
+  const openingBalance = amount.cents === 0 ? 0 : (fields.direction === 'debit' ? amount.cents : -amount.cents) / 100;
+  return { id: source.id, page: source.page, name, openingBalance, currency: unit };
+}
 function direction(raw: string): 1 | -1 | undefined {
   const x = norm(raw);
   if (/^(?:b|borc|borclu)$/.test(x)) return 1;
@@ -64,7 +92,7 @@ function cluster(cells: PdfCell[]): PdfCell[][] {
   }
   return lines.map(items => items.sort((a,b) => a.x-b.x));
 }
-type ReportColumns = { cells: PdfCell[]; code: number; personal: number; firm: number; base: number; forex: number };
+type ReportColumns = { cells: PdfCell[]; code: number; personal: number; firm: number; base: number; forex: number; currencyIndex: number; forexUnit?: PdfCurrency };
 function mergeNearby(items: PdfCell[]) {
   const merged: PdfCell[] = [];
   for (const item of items) {
@@ -78,14 +106,15 @@ function mergeNearby(items: PdfCell[]) {
 }
 function reportHeaders(line: PdfCell[]): ReportColumns | null {
   const cells = mergeNearby(line);
-  const titles = cells.map(cell => norm(cell.text));
+  const titles = cells.map(cell => splitCurrencyHeading(cell.text).label);
   const code = titles.findIndex(x => /^(?:cari )?kodu?$/.test(x));
   const personal = titles.findIndex(x => /^(?:adi soyadi|ad soyad)$/.test(x));
   const firm = titles.findIndex(x => /^(?:ticari unvani?|ticaret unvani?)$/.test(x));
   const base = titles.findIndex(x => /^k\s*p\s*b\s+bakiyesi?$/.test(x));
   const forex = titles.findIndex(x => /^doviz\s+bakiyesi?$/.test(x));
+  const currencyIndex = titles.findIndex(x => /^(?:pb|para birimi|doviz (?:cinsi|birimi|kodu))$/.test(x));
   return code >= 0 && (personal >= 0 || firm >= 0) && base > code && forex > base
-    ? { cells, code, personal, firm, base, forex } : null;
+    ? { cells, code, personal, firm, base, forex, currencyIndex, forexUnit: splitCurrencyHeading(cells[forex].text).unit } : null;
 }
 function reportValues(line: PdfCell[], headers: ReportColumns) {
   const values = headers.cells.map(() => '');
@@ -115,9 +144,15 @@ function reportAmount(text: string) {
       (amount.cents && d && amount.explicit && Math.sign(amount.cents) !== d)) return null;
   return {...amount, cents: d ? d * Math.abs(amount.cents) : amount.cents};
 }
-function chooseReportBalance(baseRaw: string, forexRaw: string): { cents: number; unit: PdfCurrency } | null {
+function chooseReportBalance(baseRaw: string, forexRaw: string, currencyRaw?: string, forexUnit?: PdfCurrency): { cents: number; unit: PdfCurrency } | null {
   const base = reportAmount(baseRaw);
   const fx = reportAmount(forexRaw);
+  const rowUnit = currencyRaw ? currencyLabel(currencyRaw) : undefined;
+  if (currencyRaw && !rowUnit) return null;
+  const units = [rowUnit, forexUnit, fx?.unit].filter((x): x is PdfCurrency => Boolean(x));
+  if (new Set(units).size > 1) return null;
+  if (fx && !fx.unit) fx.unit = units[0];
+  if (!fx && units[0] && units[0] !== 'TRY') return null;
   if (fx?.unit && fx.unit !== 'TRY') {
     // Yalnızca döviz sütununda para birimi açıkça yazıyorsa o tutarı al.
     if (base?.unit && base.unit !== 'TRY') return null;
@@ -141,7 +176,7 @@ function parseBalanceListReport(lines: PdfCell[][], page: number): PdfBalanceRev
   const finish = () => {
     if (!headers || !pending) return;
     const name = pending.values[headers.firm]?.trim() || pending.values[headers.personal]?.trim() || '';
-    const value = chooseReportBalance(pending.values[headers.base], pending.values[headers.forex]);
+    const value = chooseReportBalance(pending.values[headers.base], pending.values[headers.forex], pending.values[headers.currencyIndex], headers.forexUnit);
     if (name && /\p{L}/u.test(name) && name.length <= 160 && value) {
       rows.push({ id: `${page}:${pending.line}`, page, name, openingBalance: value.cents ? value.cents / 100 : 0, currency: value.unit });
     } else {
@@ -153,7 +188,7 @@ function parseBalanceListReport(lines: PdfCell[][], page: number): PdfBalanceRev
         : base && fx && !fx.unit && base.cents !== fx.cents
           ? 'KPB ve döviz tutarları farklı; döviz birimi açık değil.'
           : 'Para birimi veya bakiye yönü doğrulanamadı.';
-      issues.push({ id: `${page}:${pending.line}`, page, name: name.slice(0,160), sourceCode: pending.values[headers.code], reason });
+      issues.push({ id: `${page}:${pending.line}`, page, name: name.slice(0,160), sourceCode: pending.values[headers.code], sourceBalance: [`KPB: ${pending.values[headers.base] || "–"}`, `Döviz: ${pending.values[headers.forex] || "–"}`, pending.values[headers.currencyIndex]].filter(Boolean).join(" · ").slice(0,260), reason });
     }
     pending = undefined;
   };
@@ -168,7 +203,7 @@ function parseBalanceListReport(lines: PdfCell[][], page: number): PdfBalanceRev
       finish();
       pending = { values, line: index + 1 };
     } else if (pending && !code) {
-      for (const k of [headers.personal, headers.firm, headers.base, headers.forex]) {
+      for (const k of [headers.personal, headers.firm, headers.base, headers.forex, headers.currencyIndex]) {
         if (k >= 0 && values[k]) pending.values[k] = (pending.values[k] + ' ' + values[k]).trim();
       }
     }
@@ -197,7 +232,7 @@ export function onlyPdfHeaderLabels(page: PdfCell[]): PdfSafeHeaders | null {
     const labels: string[] = [], roles: HeaderKind[] = [];
     for (const item of items) {
       const label = norm(item.text);
-      const words = label.replace(/\s*\((?:tl|try|usd|eur|₺|\$|€)\)\s*$/, '');
+      const words = splitCurrencyHeading(label).label;
       const alias = (Object.keys(headerAliases) as HeaderKind[]).find(k => headerAliases[k]?.includes(words));
       const role = head(label) !== 'other' ? head(label) : alias || 'other';
       roles.push(role);
@@ -243,7 +278,7 @@ export function parsePdfBalancePages(pages: PdfCell[][], mapped = new Map<number
       const candidate: Header[] = items.map((item, pos)=>({
         x:item.x,
         kind: suggestion?.line === j ? (suggestion.kinds[pos] || 'other') : head(item.text),
-        unit:currency(item.text)
+        unit:splitCurrencyHeading(item.text).unit
       }));
       const h = (kind: Header['kind']) => candidate.filter(x=>x.kind===kind).length;
       if(h('name')===1 && (h('balance')===1 || (h('debit')===1 && h('credit')===1))) {
@@ -263,14 +298,14 @@ export function parsePdfBalancePages(pages: PdfCell[][], mapped = new Map<number
       const name = get('name');
       const skip = (reason: string) => {
         ignored++;
-        issues.push({ id: `${index + 1}:${j + 1}`, page: index + 1, name: name.slice(0, 160), reason });
+        issues.push({ id: `${index + 1}:${j + 1}`, page: index + 1, name: name.slice(0, 160), sourceBalance: [get('balance'), get('debit') && 'Borç: ' + get('debit'), get('credit') && 'Alacak: ' + get('credit'), get('currency'), get('direction')].filter(Boolean).join(' · ').slice(0, 260), reason });
       };
       if(docTotal.test(norm(name))) continue;
       if(!name || !/\p{L}/u.test(name) || name.length>160) { skip('Cari adı okunamadı.'); continue; }
       const c = get('currency'), dirRaw=get('direction');
       const dir=direction(dirRaw);
-      const units: (PdfCurrency|undefined)[] = [currency(c), ...headers.filter(x=>x.kind!=='other'&&x.kind!=='name').map(x=>x.unit)];
-      if((c && !currency(c)) || (dirRaw && !dir)) { skip('Bakiye, yön veya para birimi doğrulanamadı.'); continue; }
+      const units: (PdfCurrency|undefined)[] = [currencyLabel(c), ...headers.filter(x=>x.kind!=='other'&&x.kind!=='name').map(x=>x.unit)];
+      if((c && !currencyLabel(c)) || (dirRaw && !dir)) { skip('Bakiye, yön veya para birimi doğrulanamadı.'); continue; }
       let cents: number;
       if(headers.some(x=>x.kind==='debit') && headers.some(x=>x.kind==='credit')) {
         const d=get('debit'), a=get('credit');
