@@ -1,10 +1,11 @@
 import { CollectionListShortcut } from './collections/CollectionListShortcut';
 import React from 'react';
+import { StormBrand, type StormBrandProps } from './StormBrand';
 import { FirmInfoBanner } from '../onboarding/FirmInfoBanner';
 import { Repeat, Lock, LogOut, ShieldCheck, ChevronDown, ShoppingCart, ArrowDownLeft, UserCheck, DatabaseBackup } from 'lucide-react';
 import { TAB_DEFS } from '../constants';
 
-interface MobileMenuViewProps {
+interface MobileMenuViewProps extends StormBrandProps {
   tabOrder: string[];
   hiddenTabs: string[];
   activeTab: string;
@@ -37,6 +38,9 @@ interface MobileMenuViewProps {
 }
 
 export const MobileMenuView: React.FC<MobileMenuViewProps> = ({
+  activeLogoTheme,
+  activeTheme,
+  designStyle,
   tabOrder,
   hiddenTabs,
   activeTab,
@@ -65,15 +69,9 @@ export const MobileMenuView: React.FC<MobileMenuViewProps> = ({
   return (
     <div className="md:hidden flex flex-col justify-between w-full max-w-lg mx-auto bg-[#070709] text-white min-h-[calc(100vh-4rem)] p-4 sm:p-6 rounded-2xl border border-white/5 shadow-2xl overflow-y-auto">
       <div className="w-full flex flex-col">
-        {/* Compact Header: Replace big logo with elegant text and remove 'X' button */}
-        <div className="flex justify-between items-center pb-4 border-b border-white/10 mb-6">
-          <div className="flex items-center gap-2.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-teal-400 shadow-[0_0_10px_#2dd4bf]" />
-            <span className="text-lg font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-teal-400 via-emerald-400 to-teal-500 uppercase font-sans">
-              STORM MUHASEBE
-            </span>
-          </div>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-400 border border-teal-500/20">
+        <div className="storm-mobile-brand flex justify-between items-center gap-3 pb-4 mb-6">
+          <StormBrand activeLogoTheme={activeLogoTheme} activeTheme={activeTheme} designStyle={designStyle} />
+          <span className="storm-mobile-brand-badge shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-white border border-white/20">
             Ana Menü
           </span>
         </div>

@@ -1,4 +1,5 @@
 import React from "react";
+import { STORM_NAVY_THEME } from "./branding";
 import { LayoutDashboard, Users, Package, Receipt, Briefcase, Wallet, DollarSign, Landmark, BarChart3, Settings, ShoppingCart } from "lucide-react";
 import { KeyboardShortcut } from "./types";
 export const StormLogo = ({ 
@@ -39,7 +40,7 @@ export const StormLogo = ({
   }
 
   const currentLogoTheme = logoTheme || localStorage.getItem('storm_muhasebe_logo_theme') || 'theme';
-  const currentActiveTheme = theme || localStorage.getItem('kolay_hesap_accent_theme') || 'sky';
+  const currentActiveTheme = theme || localStorage.getItem('kolay_hesap_accent_theme') || STORM_NAVY_THEME;
 
   const effectiveTheme = currentLogoTheme === 'theme' ? currentActiveTheme : currentLogoTheme;
   const preset = COLOR_PRESETS.find(p => p.id === effectiveTheme) || COLOR_PRESETS.find(p => p.id === 'sky') || COLOR_PRESETS[0];
@@ -452,7 +453,7 @@ export const CHANGELOG = {
 
 export const COLOR_PRESETS = [
   {
-    id: 'navy-blue-00007f',
+    id: STORM_NAVY_THEME,
     name: 'Lacivert',
     preview: '#00007f',
     colors: {

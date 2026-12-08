@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { STORM_NAVY_THEME } from '../branding';
 import { logError } from '../utils/errorLogger';
 import { AI_ORDER_STORAGE, AiOrder, SECONDARY_PROVIDER_STORAGE, SecondaryProvider, readAiCredentials, saveAiSetting, secondaryKeyStorage } from '../ai/aiProviders';
 
@@ -20,19 +21,9 @@ export function useAppSettings() {
 
   // Tema rengi telefonda da seçilebilir ve hatırlanır (telefonda Pusula ya da Sıvı Mesh kullanılır)
   const [activeTheme, setActiveTheme] = useState<string>(() => {
-    // Migration check to ensure previous users get the new default 'sky' with 'fluid-mesh'
-    const isInitializedV4 = localStorage.getItem('storm_default_setup_v4');
-    if (!isInitializedV4) {
-      localStorage.setItem('storm_default_setup_v4', 'true');
-      localStorage.setItem('kolay_hesap_accent_theme', 'sky');
-      localStorage.setItem('storm_muhasebe_design_style', DEFAULT_DESIGN_STYLE);
-      localStorage.setItem('storm_muhasebe_logo_theme', 'theme');
-      return 'sky';
-    }
-
     const saved = localStorage.getItem('kolay_hesap_accent_theme');
     if (saved === 'rose') return 'red';
-    return saved || 'sky';
+    return saved || STORM_NAVY_THEME;
   });
 
   // Kullanıcının seçtiği tasarım stili (masaüstü tercihi; tarayıcıda saklanır)

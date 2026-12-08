@@ -1,3 +1,4 @@
+import { StormBrand } from './StormBrand';
 import React from 'react';
 import { Repeat, LogOut, Lock, ChevronDown, MessageSquare, ShieldCheck, UserCheck, DatabaseBackup } from 'lucide-react';
 import { StormLogo, StormIconWrapper, TAB_DEFS, SIDEBAR_BG_PRESETS } from '../constants';
@@ -92,16 +93,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         <div className={`pt-5 pb-4 transition-all duration-500 ease-in-out flex items-center justify-between relative z-10 px-6`}>
           <div className="flex items-center justify-center min-w-0 flex-1">
             {isPusula || designStyle === 'fluid-mesh' ? (
-              // Büyük kare logo yerine yatay marka satırı (simge + yazı); logo yazı içermez
-              <div className="pusula-brand flex items-center gap-3 w-full min-w-0">
-                <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-[0_6px_16px_-6px_var(--accent-500)]">
-                  <StormLogo className="w-full h-full" logoTheme={activeLogoTheme} theme={activeTheme} sidebarPattern="none" sidebarPatternOpacity={0} designStyle={designStyle} sidebarBg={sidebarBg} onlySvg={true} />
-                </div>
-                <div className="min-w-0 leading-tight">
-                  <div className="pusula-brand-title text-[15px] font-extrabold tracking-tight">Storm</div>
-                  <div className="pusula-brand-sub text-[10.5px] font-medium">Ön Muhasebe</div>
-                </div>
-              </div>
+              <StormBrand activeLogoTheme={activeLogoTheme} activeTheme={activeTheme} designStyle={designStyle} />
             ) : (
               <StormLogo className="w-36 h-auto mx-auto" logoTheme={activeLogoTheme} theme={activeTheme} sidebarPattern={sidebarPattern} sidebarPatternOpacity={sidebarPatternOpacity} designStyle={designStyle} sidebarBg={sidebarBg} />
             )}
