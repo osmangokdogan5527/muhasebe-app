@@ -77,7 +77,7 @@ export function buildPublicStatementRows(transactions: Transaction[], currentBal
     rows.push({
       date: t.date, document: (t.invoiceNo || '').slice(0, 100), type: label,
       amount: Math.abs(effect), collection: label.endsWith('Tahsilat'),
-      description: (t.description || t.items?.map(item => item.name).join(', ') || '').slice(0, 160),
+      description: (t.description || t.items?.map(item => item.stockName).filter(Boolean).join(', ') || '').slice(0, 160),
       debit: Math.max(0, effect), credit: Math.max(0, -effect), balanceAfter: after,
     });
     if (rows.length === MAX_PUBLIC_STATEMENT_ROWS) break;
