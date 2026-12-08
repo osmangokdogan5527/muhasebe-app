@@ -11,12 +11,13 @@ const methods: { kind: CashKind; label: string }[] = [
   { kind: 'cash', label: 'Nakit' }, { kind: 'bank', label: 'Banka' }, { kind: 'pos', label: 'POS' },
 ];
 
-export function QuickCollectionSheet({ cari, balance, hidden, accounts, onClose, onSaved }: {
+export function QuickCollectionSheet({ cari, balance, hidden, accounts, onClose, onSaved, initialAmount, promiseLink }: {
   cari: Cari; balance: number; hidden: boolean; accounts: BankAccount[]; onClose: () => void; onSaved: () => void;
+  initialAmount?: number; promiseLink?: { id: string; revision: string };
 }) {
   const [method, setMethod] = useState<CashKind>('cash');
   const [accountId, setAccountId] = useState('');
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(() => initialAmount === undefined ? '' : String(initialAmount));
   const [date, setDate] = useState(getTodayISO);
   const [invoiceNo, setInvoiceNo] = useState('');
   const [note, setNote] = useState('');
@@ -35,15 +36,20 @@ export function QuickCollectionSheet({ cari, balance, hidden, accounts, onClose,
     setSaving(true);
     setError('');
     try {
+      if (promiseLink && navigator.onLine === false) {
+        setError('Tahsilatı ödeme sözüne bağlamak için internet bağlantısı gerekir.');
+        return;
+      }
       await createTransaction({
         type: 'collection', cariId: cari.id, cariName: cari.name, date, amount, currency,
         convertedAmount: amount, exchangeRate: 1, account: method, bankAccountId: account.id,
         invoiceNo: invoiceNo.trim(), description: note.trim() || 'Tahsilat', createdAt: new Date().toISOString(),
-      });
+      }, [], promiseLink);
       onSaved();
     } catch (err) {
       logError(err instanceof Error ? err : new Error(String(err)), 'QuickCollectionSheet.save');
-      setError('Tahsilat kaydedilemedi. Bağlantınızı kontrol edin.');
+      setError(err instanceof Error && err.message.startsWith('Tahsilat sözü değişti')
+        ? err.message : 'Tahsilat kaydedilemedi. Bağlantınızı kontrol edin.');
     } finally {
       lock.current = false;
       setSaving(false);

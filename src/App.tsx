@@ -58,6 +58,8 @@ const FieldCollection = lazyWithReload(() => import('./components/field/FieldCol
 import { DesktopSidebar } from "./components/DesktopSidebar";
 import { MobileHeader } from "./components/MobileHeader";
 import { MobileMenuView } from "./components/MobileMenuView";
+import { CollectionListShortcut } from './components/collections/CollectionListShortcut';
+const CollectionList = lazyWithReload(() => import('./components/collections/CollectionList').then(m => ({ default: m.CollectionList })));
 import { MobileBottomNav } from "./components/MobileBottomNav";
 import { AuthScreen } from "./components/AuthScreen";
 import { useStaffSession } from "./users/useStaffSession";
@@ -151,6 +153,7 @@ export default function App() {
   };
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [collectionListViewer, setCollectionListViewer] = useState<string | null>(null);
 
   // 1.8.7: telefonda ayrı saha modu kaldırıldı; telefon da tam sürümü kullanır.
   // Eski sürümden kalan saha modu tercihi temizlenir.
@@ -504,6 +507,16 @@ export default function App() {
     if (!isStaffSystem && sensitiveTabs.includes('islemler')) locked.push('tahsilat');
     return Array.from(new Set([...hiddenTabs, ...locked]));
   }, [isSecurityActive, userRole, isStaffSystem, sensitiveTabs, hiddenTabs]);
+
+  const canOpenWorkspace = (id: string) => !isSecurityActive || userRole === 'admin' || !sensitiveTabs.includes(id);
+  const canOpenCollectionList = canOpenWorkspace('dashboard') && canOpenWorkspace('cariler');
+  const canCollectFromList = canOpenWorkspace(isStaffSystem ? 'tahsilat' : 'islemler');
+  const collectionViewer = user?.uid ? user.uid + ':' + (staffUser?.id || '') : null;
+  useEffect(() => {
+    setCollectionListViewer(previous => canOpenCollectionList && previous === collectionViewer ? previous : null);
+  }, [canOpenCollectionList, collectionViewer]);
+  const openCollectionList = canOpenCollectionList && collectionViewer
+    ? () => setCollectionListViewer(collectionViewer) : undefined;
 
   // Çalışan izinli olmadığı bir ekranda kaldıysa (giriş, kişi değişimi, yetki değişimi) izinli ekrana geçer
   useEffect(() => {
@@ -1150,9 +1163,11 @@ export default function App() {
             onOpenStaffActivity={canSeeStaffActivity ? () => setActiveTab('takip') : undefined}
             onOpenBackup={canManageBackup ? () => setIsBackupWizardOpen(true) : undefined}
             onCompleteFirmInfo={showFirmInfoBanner ? () => setIsFirmInfoOpen(true) : undefined}
+            onOpenCollectionList={openCollectionList}
           />
         </div>
         <div className={activeTab === 'dashboard' ? 'block animate-fade-in' : 'hidden'}>
+          {activeTab === 'dashboard' && openCollectionList && <CollectionListShortcut onClick={openCollectionList} />}
           {showFirmInfoBanner && <FirmInfoBanner className="mb-4 max-w-7xl mx-auto" onOpen={() => setIsFirmInfoOpen(true)} />}
           {renderWorkspaceView('dashboard', <DashboardView cariler={cariler} stoklar={stoklar} islemler={islemler} ceksenet={ceksenet} expenses={expenses} employeeTransactions={employeeTransactions} recurringTransactions={recurringTransactions} bankAccounts={bankAccounts} accountTransactions={accountTransactions} onNavigate={handleNavigate} />)}
         </div>
@@ -1356,6 +1371,16 @@ export default function App() {
         actionPermissions={actionPermissions}
         handleNavigate={handleNavigate}
       />
+      {collectionListViewer && collectionListViewer === collectionViewer && canOpenCollectionList && <Suspense fallback={null}><CollectionList
+        cariler={cariler} transactions={islemler} accounts={bankAccounts} canCollect={canCollectFromList}
+        onClose={() => setCollectionListViewer(null)}
+        onOpenCari={(id) => {
+          setCollectionListViewer(null);
+          setSelectedCariIdForDetails(id);
+          handleNavigate('cariler');
+        }}
+        onSaved={() => showToast('Tahsilat kaydedildi.', 'success')}
+      /></Suspense>}
       <BackupWizardModal
         isOpen={isBackupWizardOpen}
         onClose={() => setIsBackupWizardOpen(false)}

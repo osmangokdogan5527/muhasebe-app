@@ -15,6 +15,7 @@ declare global {
 
 export interface CollectionPromise {
   revision: string;
+  trackingId?: string; // Sabit söz kimliği. Düzenlerken sürüm değişse de tahsilat bağlantıları korunur.
   date: string;
   amount: number;
   currency: string;
@@ -90,6 +91,7 @@ export interface Transaction {
   currency?: "TRY" | "USD" | "EUR";
   exchangeRate?: number; // Manual exchange rate for multi-currency transactions
   convertedAmount?: number; // Amount after applying exchange rate to modify Cari's native balance
+  collectionPromiseId?: string; // Tahsilatın açıkça eşleştirildiği söz
   linkedInvoiceId?: string; // Faturayla birlikte otomatik oluşan tahsilat/ödemede bağlı faturanın id'si
   linkedReceiptIds?: string[]; // Faturada, onunla birlikte oluşturulan tahsilat/ödeme kayıtlarının id'leri
   isOpeningBalance?: boolean; // Excel içe aktarmada açılış bakiyesi için oluşturulan kayıt (gerçek satış/alış değil)

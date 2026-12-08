@@ -615,7 +615,7 @@ export default function DashboardView({
 
   return (
     <div className="space-y-8 dashboard-wrapper">
-      <PromiseReminders cariler={cariler} />
+      <PromiseReminders cariler={cariler} transactions={islemler} />
       {/* Top Welcome Panel */}
       <div className="flex flex-col xl:flex-row justify-between items-stretch xl:items-center bg-[#111111] p-5 sm:p-8 rounded-2xl border border-white/5 gap-6 shadow-xl bg-gradient-to-br from-teal-500/5 via-transparent to-rose-500/5 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-teal-500/5 rounded-full blur-3xl -mr-32 -mt-32"></div>
