@@ -10,4 +10,3 @@ export function CollectionListShortcut({ onClick }: { onClick: () => void }) {
     <ChevronRight size={17} className="text-white/55" aria-hidden="true" />
   </button>;
 }
-
