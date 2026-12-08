@@ -1,8 +1,8 @@
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-import { PDF_IMPORT_MAX_ROWS, parsePdfBalancePages, type PdfCell, type PdfBalanceReview } from './pdfBalanceTable';
+import { PDF_IMPORT_MAX_ROWS, PDF_IMPORT_MAX_MB, PDF_IMPORT_MAX_PAGES, parsePdfBalancePages, type PdfCell, type PdfBalanceReview } from './pdfBalanceTable';
 
-export async function readPdfBalances(file: File): Promise<PdfBalanceReview> {
-  if (!/\.pdf$/i.test(file.name) || file.size > 5 * 1024 * 1024) throw new Error('En fazla 5 MB boyutunda bir PDF seç.');
+export async function readPdfBalances(file: File, onProgress?: (read: number, total: number) => void): Promise<PdfBalanceReview> {
+  if (!/\.pdf$/i.test(file.name) || file.size > PDF_IMPORT_MAX_MB * 1024 * 1024) throw new Error(`En fazla ${PDF_IMPORT_MAX_MB} MB boyutunda bir PDF seç.`);
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!new TextDecoder().decode(bytes.subarray(0, 8)).startsWith('%PDF-')) throw new Error('Bu dosya geçerli bir PDF değil.');
   const pdf = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -10,16 +10,21 @@ export async function readPdfBalances(file: File): Promise<PdfBalanceReview> {
   const task = pdf.getDocument({ data: bytes, useSystemFonts: false, stopAtErrors: true });
   try {
     const document = await task.promise;
-    if (document.numPages > 30) throw new Error('Tek seferde en fazla 30 sayfa aktarıma alınabilir.');
+    if (document.numPages > PDF_IMPORT_MAX_PAGES) throw new Error(`Tek seferde en fazla ${PDF_IMPORT_MAX_PAGES} sayfa aktarıma alınabilir.`);
     const pages: PdfCell[][] = [];
+    let textItems = 0;
+    onProgress?.(0, document.numPages);
     for (let pageNo = 1; pageNo <= document.numPages; pageNo++) {
       const page = await document.getPage(pageNo);
       const content = await page.getTextContent();
+      textItems += content.items.length;
+      if (textItems > 300000) throw new Error('PDF çok yoğun. Daha sade bir bakiye raporu dışa aktarmayı dene.');
       if (content.items.length > 12000) throw new Error('Bu PDF’nin bir sayfası çok yoğun. Daha küçük parçalarla dene.');
       pages.push(content.items.flatMap(item => 'str' in item && item.transform.every(Number.isFinite)
         ? [{ x: item.transform[4], y: item.transform[5], text: item.str, width: item.width }]
         : []));
       page.cleanup();
+      onProgress?.(pageNo, document.numPages);
     }
     if (pages.every(page => page.every(item => !item.text.trim()))) throw new Error('Bu PDF’de seçilebilir metin bulunamadı. Taranmış belgeler bu taslakta desteklenmiyor.');
     let result = parsePdfBalancePages(pages);

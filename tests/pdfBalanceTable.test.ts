@@ -95,3 +95,23 @@ test('Gemini input contains only safe headings; validated mapping cannot swap de
   assert.equal(row.openingBalance,123.45);
   assert.equal(row.currency,'TRY');
 });
+
+test('50-page reports keep all 1,200 rows and identify an ambiguous movement separately', () => {
+  const pages=Array.from({length:50},(_,i)=>[
+    ...reportHeader(800),
+    ...Array.from({length:24},(_,j)=>{
+      const n=i*24+j+101, y=780-j*28;
+      return [
+        ...line(y,[[43,'CR'+n],[208,'Deneme '+n],[341,'10,00 B']]),
+        ...line(y-10,[[363,'TL'],[470,n===1300?'25,00 B':'10,00 B']]),
+      ];
+    }).flat()
+  ]);
+  const review=parsePdfBalancePages(pages);
+  assert.equal(review.rows.length,1199);
+  assert.equal(review.issues?.length,1);
+  assert.equal(review.issues?.[0].page,50);
+  assert.equal(review.issues?.[0].sourceCode,'CR1300');
+  assert.match(review.issues?.[0].reason || '',/tutarları farklı/);
+  assert.equal(review.rows.find(row=>row.name==='Deneme 1300'),undefined);
+});

@@ -1,8 +1,11 @@
-export const PDF_IMPORT_MAX_ROWS = 1000;
+export const PDF_IMPORT_MAX_ROWS = 5000;
+export const PDF_IMPORT_MAX_PAGES = 100;
+export const PDF_IMPORT_MAX_MB = 25;
 export type PdfCurrency = 'TRY' | 'USD' | 'EUR';
 export type PdfCell = { x: number; y: number; width: number; text: string };
 export type PdfBalanceRow = { id: string; page: number; name: string; openingBalance: number; currency: PdfCurrency };
-export type PdfBalanceReview = { rows: PdfBalanceRow[]; warnings: string[]; unrecognizedPages?: number[]; geminiMapped?: boolean };
+export type PdfImportIssue = { id: string; page: number; name?: string; sourceCode?: string; reason: string };
+export type PdfBalanceReview = { issues?: PdfImportIssue[]; rows: PdfBalanceRow[]; warnings: string[]; unrecognizedPages?: number[]; geminiMapped?: boolean };
 type Header = { x: number; kind: 'name' | 'balance' | 'debit' | 'credit' | 'currency' | 'direction' | 'other'; unit?: PdfCurrency };
 
 const norm = (s: string) => s.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i').replace(/\s+/g, ' ').trim();
@@ -134,14 +137,24 @@ function parseBalanceListReport(lines: PdfCell[][], page: number): PdfBalanceRev
   let headers: ReportColumns | null = null;
   let pending: { values: string[]; line: number } | undefined;
   let ever = false, ignored = 0;
-  const rows: PdfBalanceRow[] = [];
+  const rows: PdfBalanceRow[] = [], issues: PdfImportIssue[] = [];
   const finish = () => {
     if (!headers || !pending) return;
     const name = pending.values[headers.firm]?.trim() || pending.values[headers.personal]?.trim() || '';
     const value = chooseReportBalance(pending.values[headers.base], pending.values[headers.forex]);
     if (name && /\p{L}/u.test(name) && name.length <= 160 && value) {
       rows.push({ id: `${page}:${pending.line}`, page, name, openingBalance: value.cents ? value.cents / 100 : 0, currency: value.unit });
-    } else ignored++;
+    } else {
+      ignored++;
+      const base = reportAmount(pending.values[headers.base]), fx = reportAmount(pending.values[headers.forex]);
+      const reason = !name || !/\p{L}/u.test(name) || name.length > 160
+        ? 'Cari adı okunamadı.'
+        : !base && !fx ? 'Bakiye tutarı veya B/A yönü okunamadı.'
+        : base && fx && !fx.unit && base.cents !== fx.cents
+          ? 'KPB ve döviz tutarları farklı; döviz birimi açık değil.'
+          : 'Para birimi veya bakiye yönü doğrulanamadı.';
+      issues.push({ id: `${page}:${pending.line}`, page, name: name.slice(0,160), sourceCode: pending.values[headers.code], reason });
+    }
     pending = undefined;
   };
   lines.forEach((line, index) => {
@@ -161,7 +174,7 @@ function parseBalanceListReport(lines: PdfCell[][], page: number): PdfBalanceRev
     }
   });
   finish();
-  return ever ? { rows, warnings: ignored ? [`Sayfa ${page}: Bakiye veya para birimi belirsiz ${ignored} satır aktarılmadı.`] : [] } : null;
+  return ever ? { rows, issues, warnings: ignored ? [`Sayfa ${page}: Bakiye veya para birimi belirsiz ${ignored} satır aktarılmadı.`] : [] } : null;
 }
 
 type HeaderKind = Header['kind'];
@@ -216,13 +229,13 @@ export function verifyPdfSuggestedMapping(header: PdfSafeHeaders, raw: unknown):
 }
 
 export function parsePdfBalancePages(pages: PdfCell[][], mapped = new Map<number, PdfMappedHeader>()): PdfBalanceReview {
-  const rows: PdfBalanceRow[] = [], warnings: string[] = [], unrecognizedPages: number[] = [];
+  const rows: PdfBalanceRow[] = [], warnings: string[] = [], unrecognizedPages: number[] = [], issues: PdfImportIssue[] = [];
   pages.forEach((page, index) => {
     let headers: Header[] | undefined;
     let recognized = false, ignored = 0;
     const lines = cluster(page);
     const special = parseBalanceListReport(lines, index + 1);
-    if (special) { rows.push(...special.rows); warnings.push(...special.warnings); return; }
+    if (special) { rows.push(...special.rows); warnings.push(...special.warnings); issues.push(...(special.issues || [])); return; }
     for (let j = 0; j < lines.length; j++) {
       const line = lines[j];
       const items = mergeNearby(line);
@@ -248,46 +261,50 @@ export function parsePdfBalancePages(pages: PdfCell[][], mapped = new Map<number
       }
       const get = (k: Header['kind']) => values[headers!.findIndex(h=>h.kind===k)] || '';
       const name = get('name');
+      const skip = (reason: string) => {
+        ignored++;
+        issues.push({ id: `${index + 1}:${j + 1}`, page: index + 1, name: name.slice(0, 160), reason });
+      };
       if(docTotal.test(norm(name))) continue;
-      if(!name || !/\p{L}/u.test(name) || name.length>160) { ignored++; continue; }
+      if(!name || !/\p{L}/u.test(name) || name.length>160) { skip('Cari adı okunamadı.'); continue; }
       const c = get('currency'), dirRaw=get('direction');
       const dir=direction(dirRaw);
       const units: (PdfCurrency|undefined)[] = [currency(c), ...headers.filter(x=>x.kind!=='other'&&x.kind!=='name').map(x=>x.unit)];
-      if((c && !currency(c)) || (dirRaw && !dir)) { ignored++; continue; }
+      if((c && !currency(c)) || (dirRaw && !dir)) { skip('Bakiye, yön veya para birimi doğrulanamadı.'); continue; }
       let cents: number;
       if(headers.some(x=>x.kind==='debit') && headers.some(x=>x.kind==='credit')) {
         const d=get('debit'), a=get('credit');
         const debit=d?parsePdfMoney(d):null, credit=a?parsePdfMoney(a):null;
-        if ((!d&&!a) || (d&&!debit) || (a&&!credit) || (debit&&debit.cents<0) || (credit&&credit.cents<0)) { ignored++;continue; }
+        if ((!d&&!a) || (d&&!debit) || (a&&!credit) || (debit&&debit.cents<0) || (credit&&credit.cents<0)) { skip('Bakiye, yön veya para birimi doğrulanamadı.'); continue; }
         cents=(debit?.cents||0)-(credit?.cents||0);
         units.push(debit?.unit,credit?.unit);
         const net=get('balance');
         if(net) {
           const netMoney=parsePdfMoney(net);
-          if(!netMoney || (netMoney.explicit ? netMoney.cents!==cents : netMoney.cents!==Math.abs(cents))) { ignored++;continue; }
+          if(!netMoney || (netMoney.explicit ? netMoney.cents!==cents : netMoney.cents!==Math.abs(cents))) { skip('Bakiye, yön veya para birimi doğrulanamadı.'); continue; }
           units.push(netMoney.unit);
         }
-        if(dir && cents && Math.sign(cents)!==dir) { ignored++;continue; }
+        if(dir && cents && Math.sign(cents)!==dir) { skip('Bakiye, yön veya para birimi doğrulanamadı.'); continue; }
       } else {
         let value=get('balance');
         const suffix=value.match(/\s+\(?(B|A|Borç|Alacak)\)?$/i);
         const suffixDir=suffix ? direction(suffix[1]) : undefined;
         if(suffix) value=value.slice(0,suffix.index).trim();
-        if(dir && suffixDir && dir!==suffixDir) { ignored++;continue; }
+        if(dir && suffixDir && dir!==suffixDir) { skip('Bakiye, yön veya para birimi doğrulanamadı.'); continue; }
         const chosen=dir||suffixDir;
         const amount=parsePdfMoney(value);
-        if(!amount || (amount.cents!==0 && !chosen && !amount.explicit) || (amount.cents!==0 && chosen && amount.explicit && Math.sign(amount.cents)!==chosen)) { ignored++;continue; }
+        if(!amount || (amount.cents!==0 && !chosen && !amount.explicit) || (amount.cents!==0 && chosen && amount.explicit && Math.sign(amount.cents)!==chosen)) { skip('Bakiye, yön veya para birimi doğrulanamadı.'); continue; }
         cents=chosen ? chosen*Math.abs(amount.cents) : amount.cents;
         units.push(amount.unit);
       }
       const choices=[...new Set(units.filter((x): x is PdfCurrency=>!!x))];
-      if(choices.length!==1) {ignored++;continue;}
+      if(choices.length!==1) {skip('Para birimi yok veya birden fazla para birimi var.');continue;}
       rows.push({id:`${index+1}:${j+1}`,page:index+1,name,openingBalance:cents===0?0:cents/100,currency:choices[0]});
     }
     if(!recognized) { unrecognizedPages.push(index); warnings.push(`Sayfa ${index+1}: Tanınan cari/bakiye başlığı yok; aktarılmadı.`); }
     else if(ignored) warnings.push(`Sayfa ${index+1}: Belirsiz veya okunamayan ${ignored} satır aktarılmadı.`);
   });
-  return {rows,warnings,unrecognizedPages};
+  return {rows,warnings,unrecognizedPages,issues};
 }
 
 export function classifyPdfDuplicates(rows: PdfBalanceRow[], existingNames: string[]): Set<string> {

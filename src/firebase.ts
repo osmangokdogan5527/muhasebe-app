@@ -480,7 +480,7 @@ export async function saveCari(cari: Omit<Cari, 'id'>, id?: string) {
 }
 
 /** PDF açılış bakiyesi gerçek satış/tahsilat oluşturmaz. Bu işlem yalnızca yeni cari kartı yazar. */
-export async function importPdfOpeningBalances(rows: readonly PdfBalanceRow[]): Promise<{ added: number; skipped: number; interrupted?: boolean }> {
+export async function importPdfOpeningBalances(rows: readonly PdfBalanceRow[], onProgress?: (finished: number, total: number) => void): Promise<{ added: number; skipped: number; interrupted?: boolean }> {
   if (!rows.length || rows.length > PDF_IMPORT_MAX_ROWS || rows.some(row => {
     const cents = row.openingBalance * 100;
     return !pdfCariKey(row.name) || row.name.length > 160 || !['TRY', 'EUR', 'USD'].includes(row.currency)
@@ -504,6 +504,8 @@ export async function importPdfOpeningBalances(rows: readonly PdfBalanceRow[]): 
   }));
   if (!candidates.length) return { added: 0, skipped: rows.length };
   let added = 0, checked = 0, interrupted = false;
+  const alreadySkipped = rows.length - candidates.length;
+  onProgress?.(alreadySkipped, rows.length);
   for (let i = 0; i < candidates.length; i += 40) {
     const group = candidates.slice(i, i + 40);
     try {
@@ -525,6 +527,7 @@ export async function importPdfOpeningBalances(rows: readonly PdfBalanceRow[]): 
         return count;
       });
       checked += group.length;
+      onProgress?.(alreadySkipped + checked, rows.length);
     } catch (e) {
       interrupted = true;
       logError(e instanceof Error ? e : new Error(String(e)), 'importPdfOpeningBalances');
