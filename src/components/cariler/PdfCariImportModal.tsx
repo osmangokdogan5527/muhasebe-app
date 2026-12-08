@@ -35,6 +35,10 @@ export function PdfCariImportModal({ existingNames, onClose, notify }: {
     setPhase('saving'); setError('');
     try {
       const result = await importPdfOpeningBalances(selected);
+      if (result.interrupted) {
+        setError(`Aktarım tamamlanamadı. ${result.added} kayıt eklendiği doğrulandı. Bağlantıyı kontrol edip yeniden dene; eklenen cariler tekrar yazılmaz.`);
+        return;
+      }
       notify(`${result.added} yeni cari aktarıldı.${result.skipped ? ` ${result.skipped} mevcut kayıt atlandı.` : ''}`, result.added ? 'success' : 'info');
       onClose();
     } catch {
@@ -54,11 +58,12 @@ export function PdfCariImportModal({ existingNames, onClose, notify }: {
           <label className="block rounded-xl border border-slate-300 p-3 text-sm">
             <span className="block font-semibold">Metin seçilebilen bakiye PDF’si</span>
             <input type="file" accept="application/pdf,.pdf" disabled={busy} className="mt-2 block w-full file:mr-2 file:rounded-lg file:border-0 file:bg-indigo-100 file:px-3 file:py-1.5" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void read(file);}} />
-            <span className="mt-2 block text-xs">Taranmış belgeler desteklenmez. PDF bu cihazda okunur, dışarı gönderilmez.</span>
+            <span className="mt-2 block text-xs">Taranmış belgeler desteklenmez. Dosya ve müşteri rakamları cihazda kalır. Tanınmayan tabloda yalnızca güvenli sütun başlıkları Gemini’ye gönderilebilir.</span>
           </label>
           {phase === 'reading' && <p role="status">PDF okunuyor…</p>}
           {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
           {review && <>
+            {review.geminiMapped && <p className="rounded-lg bg-indigo-50 p-2 text-sm text-indigo-800">Bazı sütun başlıkları Gemini ile eşleştirildi. Tutarlar belgeden okundu.</p>}
             {review.warnings.length>0 && <ul className="max-h-32 list-disc overflow-y-auto rounded-lg border border-amber-200 bg-amber-50 p-3 pl-7 text-sm text-amber-900">{review.warnings.map(w=><li key={w}>{w}</li>)}</ul>}
             <p className="text-sm font-medium">{selected.length} aktarılacak · {duplicate.size} eşleşen veya tekrarlanan satır atlandı</p>
             {review.rows.length>0 && <div className="max-h-[35dvh] overflow-auto rounded-xl border border-slate-200">

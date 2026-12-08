@@ -1,4 +1,4 @@
-import { classifyPdfDuplicates, pdfCariKey, type PdfBalanceRow } from './utils/pdfBalanceTable';
+import { PDF_IMPORT_MAX_ROWS, classifyPdfDuplicates, pdfCariKey, type PdfBalanceRow } from './utils/pdfBalanceTable';
 import { collectionPromiseId } from './utils/collectionList';
 import type { DocumentData, DocumentReference, UpdateData, WithFieldValue } from 'firebase/firestore';
 import { initializeApp } from 'firebase/app';
@@ -480,8 +480,8 @@ export async function saveCari(cari: Omit<Cari, 'id'>, id?: string) {
 }
 
 /** PDF açılış bakiyesi gerçek satış/tahsilat oluşturmaz. Bu işlem yalnızca yeni cari kartı yazar. */
-export async function importPdfOpeningBalances(rows: readonly PdfBalanceRow[]): Promise<{ added: number; skipped: number }> {
-  if (!rows.length || rows.length > 100 || rows.some(row => {
+export async function importPdfOpeningBalances(rows: readonly PdfBalanceRow[]): Promise<{ added: number; skipped: number; interrupted?: boolean }> {
+  if (!rows.length || rows.length > PDF_IMPORT_MAX_ROWS || rows.some(row => {
     const cents = row.openingBalance * 100;
     return !pdfCariKey(row.name) || row.name.length > 160 || !['TRY', 'EUR', 'USD'].includes(row.currency)
       || !Number.isFinite(cents) || Math.abs(cents) > 999999999999
@@ -503,25 +503,36 @@ export async function importPdfOpeningBalances(rows: readonly PdfBalanceRow[]): 
     return { row, ref: doc(target, 'pdf_' + hex), code: 'PDF-' + hex.slice(0, 12).toUpperCase() };
   }));
   if (!candidates.length) return { added: 0, skipped: rows.length };
-  const added = await runTransaction(db, async tx => {
-    if (currentUserId !== tenant || auth.currentUser?.uid !== actorUid) throw new Error('Firma oturumu değişti.');
-    const snapshots = await Promise.all(candidates.map(candidate => tx.get(candidate.ref)));
-    if (currentUserId !== tenant || auth.currentUser?.uid !== actorUid) throw new Error('Firma oturumu değişti.');
-    let count = 0;
-    candidates.forEach(({ row, ref, code }, i) => {
-      if (snapshots[i].exists()) return;
-      const account: Cari = {
-        id: ref.id, name: row.name.trim(), code, type: 'customer',
-        phone: '', email: '', address: '', createdAt: now, isActive: true,
-        openingBalance: row.openingBalance, balance: row.openingBalance, currency: row.currency,
-      };
-      tx.set(ref, cleanUndefined({ ...account, ...stamps }));
-      count++;
-    });
-    return count;
-  });
+  let added = 0, checked = 0, interrupted = false;
+  for (let i = 0; i < candidates.length; i += 40) {
+    const group = candidates.slice(i, i + 40);
+    try {
+      added += await runTransaction(db, async tx => {
+        if (currentUserId !== tenant || auth.currentUser?.uid !== actorUid) throw new Error('Firma oturumu değişti.');
+        const snapshots = await Promise.all(group.map(candidate => tx.get(candidate.ref)));
+        if (currentUserId !== tenant || auth.currentUser?.uid !== actorUid) throw new Error('Firma oturumu değişti.');
+        let count = 0;
+        group.forEach(({ row, ref, code }, j) => {
+          if (snapshots[j].exists()) return;
+          const account: Cari = {
+            id: ref.id, name: row.name.trim(), code, type: 'customer',
+            phone: '', email: '', address: '', createdAt: now, isActive: true,
+            openingBalance: row.openingBalance, balance: row.openingBalance, currency: row.currency,
+          };
+          tx.set(ref, cleanUndefined({ ...account, ...stamps }));
+          count++;
+        });
+        return count;
+      });
+      checked += group.length;
+    } catch (e) {
+      interrupted = true;
+      logError(e instanceof Error ? e : new Error(String(e)), 'importPdfOpeningBalances');
+      break;
+    }
+  }
   if (added && currentUserId === tenant) recordActivity({ category: 'cari', action: 'import', title: `PDF’den ${added} cari içe aktarıldı` });
-  return { added, skipped: rows.length - added };
+  return { added, skipped: rows.length - candidates.length + checked - added, interrupted };
 }
 
 export async function deleteCari(id: string) {
