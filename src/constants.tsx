@@ -443,12 +443,12 @@ export const StormLogo = ({
   );
 };
 
-export const APP_VERSION = '2.5.1';
+export const APP_VERSION = '2.5.2';
 
 export const CHANGELOG = {
   version: APP_VERSION,
-  features: ["Tanınmayan başlıklarda Ayarlar’daki Google Gemini anahtarı kullanılabilir. Yalnızca izin verilen sütun başlıkları gönderilir; müşteri bilgileri ve tutarlar Gemini’ye gönderilmez."],
-  fixes: ["Akıllı PDF Aktarım, KPB ve Döviz Bakiyesi sütunları olan Bakiyeler Listesi raporlarını okuyabilir. Aynı bakiye iki kez yazılmaz."]
+  features: ["PDF aktarımı tek dosyada 100 sayfaya ve 5.000 cariye kadar önizleme yapabilir. Okunan ve incelenecek satırlar ayrı gösterilir.", "Önizlemede cari adı, bakiye tutarı, borç/alacak yönü ve para birimi elle düzeltilebilir.", "TL, USD ve EUR ayrı değerlendirilir; çevrim yapılmaz. Açık Döviz Cinsi etiketleri desteklenir."],
+  fixes: []
 };
 
 export const COLOR_PRESETS = [
@@ -688,6 +688,7 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
+  { version: "2.5.2", date: "08.12.2026", changes: ["PDF aktarımı tek dosyada 100 sayfaya ve 5.000 cariye kadar önizleme yapabilir. Okunan ve incelenecek satırlar ayrı gösterilir.", "Önizlemede cari adı, bakiye tutarı, borç/alacak yönü ve para birimi elle düzeltilebilir.", "TL, USD ve EUR ayrı değerlendirilir; çevrim yapılmaz. Açık Döviz Cinsi etiketleri desteklenir."] },
   { version: "2.5.1", date: "08.12.2026", changes: ["Akıllı PDF Aktarım, KPB ve Döviz Bakiyesi sütunları olan Bakiyeler Listesi raporlarını okuyabilir. Aynı bakiye iki kez yazılmaz.", "Tanınmayan başlıklarda Ayarlar’daki Google Gemini anahtarı kullanılabilir. Yalnızca izin verilen sütun başlıkları gönderilir; müşteri bilgileri ve tutarlar Gemini’ye gönderilmez."] },
   { version: "2.5.0", date: "08.12.2026", changes: ["Cariler → Akıllı PDF Aktarım ile metin seçilebilen bakiye PDF’lerinden yeni müşteri kartları ve açılış bakiyeleri eklenebilir.", "Kaydetmeden önce bakiye yönü ve para birimi görünür. Eşleşen müşteriler değişmez; taranmış belgeler desteklenmez."] },
   { version: "2.4.0", date: "08.12.2026", changes: ["Geciken, bugünkü ve bu haftaki tahsilat sözleri tek listede. Kısmi tahsilat, kalan tutarı otomatik düşürür; TL ve döviz ayrı gösterilir.", "Windows ve telefon ana ekranında aynı lacivert Pusula simgesi kullanılır. Telefon menüsü masaüstüyle aynı marka görünümünü taşır.", "Açıklaması boş olan müşteri ekstresi satırlarında varsa ürün adı gösterilir."] },
