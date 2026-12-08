@@ -1,4 +1,5 @@
 import React from "react";
+import { STORM_NAVY_THEME } from "./branding";
 import { LayoutDashboard, Users, Package, Receipt, Briefcase, Wallet, DollarSign, Landmark, BarChart3, Settings, ShoppingCart } from "lucide-react";
 import { KeyboardShortcut } from "./types";
 export const StormLogo = ({ 
@@ -39,7 +40,7 @@ export const StormLogo = ({
   }
 
   const currentLogoTheme = logoTheme || localStorage.getItem('storm_muhasebe_logo_theme') || 'theme';
-  const currentActiveTheme = theme || localStorage.getItem('kolay_hesap_accent_theme') || 'sky';
+  const currentActiveTheme = theme || localStorage.getItem('kolay_hesap_accent_theme') || STORM_NAVY_THEME;
 
   const effectiveTheme = currentLogoTheme === 'theme' ? currentActiveTheme : currentLogoTheme;
   const preset = COLOR_PRESETS.find(p => p.id === effectiveTheme) || COLOR_PRESETS.find(p => p.id === 'sky') || COLOR_PRESETS[0];
@@ -442,17 +443,17 @@ export const StormLogo = ({
   );
 };
 
-export const APP_VERSION = '2.3.1';
+export const APP_VERSION = '2.4.0';
 
 export const CHANGELOG = {
   version: APP_VERSION,
-  features: ["Cari ekstresinde müşteri bakiyesi ve Tahsilat al düğmesi başlıkta görünür. Dönem tek menüden seçilir. Tahsilat kaydedilmeden önce kalan bakiye gösterilir.", "Canlı ekstre paylaşımı açıldığında müşteri kendi bağlantısına dokunarak yalnızca kendi hareketlerini izleyebilir. Ekstre son bir yılın en yeni 1.000 hareketini kapsar. İlk 30 hareket görünür, devamı tek dokunuşla açılır. Paylaşım kapatılabilir veya yenilenebilir."],
-  fixes: []
+  features: ["Geciken, bugünkü ve bu haftaki tahsilat sözleri tek listede. Kısmi tahsilat, kalan tutarı otomatik düşürür; TL ve döviz ayrı gösterilir.", "Windows ve telefon ana ekranında aynı lacivert Pusula simgesi kullanılır. Telefon menüsü masaüstüyle aynı marka görünümünü taşır."],
+  fixes: ["Açıklaması boş olan müşteri ekstresi satırlarında varsa ürün adı gösterilir."]
 };
 
 export const COLOR_PRESETS = [
   {
-    id: 'navy-blue-00007f',
+    id: STORM_NAVY_THEME,
     name: 'Lacivert',
     preview: '#00007f',
     colors: {
@@ -687,6 +688,7 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
+  { version: "2.4.0", date: "08.12.2026", changes: ["Geciken, bugünkü ve bu haftaki tahsilat sözleri tek listede. Kısmi tahsilat, kalan tutarı otomatik düşürür; TL ve döviz ayrı gösterilir.", "Windows ve telefon ana ekranında aynı lacivert Pusula simgesi kullanılır. Telefon menüsü masaüstüyle aynı marka görünümünü taşır.", "Açıklaması boş olan müşteri ekstresi satırlarında varsa ürün adı gösterilir."] },
   { version: "2.3.1", date: "08.12.2026", changes: ["Müşteri ekstresi bağlantısı artık kişisel GitHub adresi yerine Storm Ekstre adresiyle kopyalanır."] },
   { version: "2.3.0", date: "02.12.2026", changes: ["Canlı ekstre bağlantısını kopyalama düğmesi Windows uygulamasında sistem panosunu kullanır. Web sürümü alternatif pano yöntemlerini destekler.", "Müşteri ekstresinde açıklama, borç, alacak ve her işlemden sonra kalan bakiye tarih sırasıyla gösterilir."] },
   { version: "2.2.0", date: "02.12.2026", changes: ["Cari ekstresinde müşteri bakiyesi ve Tahsilat al düğmesi başlıkta görünür. Dönem tek menüden seçilir. Tahsilat kaydedilmeden önce kalan bakiye gösterilir.", "Canlı ekstre paylaşımı açıldığında müşteri kendi bağlantısına dokunarak yalnızca kendi hareketlerini izleyebilir. Ekstre son bir yılın en yeni 1.000 hareketini kapsar. İlk 30 hareket görünür, devamı tek dokunuşla açılır. Paylaşım kapatılabilir veya yenilenebilir."] },

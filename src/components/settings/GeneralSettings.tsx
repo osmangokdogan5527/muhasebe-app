@@ -1,3 +1,4 @@
+import { STORM_NAVY_THEME } from '../../branding';
 import { logError } from '../../utils/errorLogger';
 import type { NavPosition } from '../../hooks/useAppSettings';
 import React from 'react';
@@ -388,8 +389,8 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
                       localStorage.setItem('storm_muhasebe_hidden_tabs', JSON.stringify([]));
                       
                       // Also reset visual settings to user requested defaults
-                      setActiveTheme('sky');
-                      localStorage.setItem('kolay_hesap_accent_theme', 'sky');
+                      setActiveTheme(STORM_NAVY_THEME);
+                      localStorage.setItem('kolay_hesap_accent_theme', STORM_NAVY_THEME);
                       
                       setDesignStyle('pusula');
                       localStorage.setItem('storm_muhasebe_design_style', 'pusula');

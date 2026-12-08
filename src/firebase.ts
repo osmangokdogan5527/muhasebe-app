@@ -1,3 +1,5 @@
+import { collectionPromiseId } from './utils/collectionList';
+import type { DocumentData, DocumentReference, UpdateData, WithFieldValue } from 'firebase/firestore';
 import { initializeApp } from 'firebase/app';
 import {
   initializeFirestore,
@@ -414,7 +416,7 @@ export async function changeCollectionPromise(cariId: string, expectedRevision: 
     if (current?.revision !== expectedRevision) throw new Error('Tahsilat sözü değişti. Güncel kaydı kontrol edin.');
     const sameDate = next && next.date === current?.date;
     tx.update(ref, { collectionPromise: next && {
-      ...next, notified: next.notified || (sameDate && !!current?.notified)
+      ...next, trackingId: current ? collectionPromiseId(current) : next.revision, notified: next.notified || (sameDate && !!current?.notified)
     } });
   });
 }
@@ -425,7 +427,7 @@ export async function claimPromiseReminder(cariId: string, revision: string, tod
     const snap = await tx.get(ref);
     const promise = snap.data()?.collectionPromise as CollectionPromise | undefined;
     if (!promise || promise.revision !== revision || promise.date !== today ||
-        promise.receiptId || !promise.remind || promise.notified) return false;
+        !promise.remind || promise.notified) return false;
     tx.update(ref, { 'collectionPromise.notified': true });
     return true;
   });
@@ -685,7 +687,11 @@ export async function ensureRetailCari(): Promise<string> {
 // Her yazma işlemi önce bir "plan" hazırlar (gerekli okumalar + doğrulamalar), sonra planı
 // tek bir batch'e uygular. Böylece düzenleme (eski kaydı geri al + yenisini yaz) tek bir
 // atomik yazma olur: yeni kayıt doğrulamadan geçemezse eski kayıt da yerinde kalır.
-type BatchLike = ReturnType<typeof writeBatch>;
+interface BatchLike {
+  set(ref: DocumentReference<DocumentData>, data: WithFieldValue<DocumentData>): unknown;
+  update(ref: DocumentReference<DocumentData>, data: UpdateData<DocumentData>): unknown;
+  delete(ref: DocumentReference<DocumentData>): unknown;
+}
 
 interface TransactionWritePlan {
   islemId: string;
@@ -926,12 +932,36 @@ function withPrimaryAccount<T extends { account?: string; bankAccountId?: string
   return { ...record, bankAccountId: primaryCashAccounts[kind] };
 }
 
-export async function createTransaction(islemData: Omit<Transaction, 'id'>, linkedReceipts: LinkedReceiptInput[] = []) {
+export async function createTransaction(
+  islemData: Omit<Transaction, 'id'>,
+  linkedReceipts: LinkedReceiptInput[] = [],
+  promiseLink?: { id: string; revision: string },
+) {
   try {
-    const plan = await planCreateTransaction(withPrimaryAccount(islemData), linkedReceipts.map((r) => withPrimaryAccount(r)));
-    const batch = writeBatch(db);
-    plan.apply(batch);
-    await commitWrite(batch.commit(), 'createTransaction');
+    if (promiseLink && (islemData.type !== 'collection' || !islemData.cariId || !islemData.account ||
+      !Number.isFinite(islemData.amount) || islemData.amount <= 0 || linkedReceipts.length)) {
+      throw new Error('Söze yalnızca geçerli bir tahsilat bağlanabilir.');
+    }
+    const data = promiseLink ? { ...islemData, collectionPromiseId: promiseLink.id } : islemData;
+    const plan = await planCreateTransaction(withPrimaryAccount(data), linkedReceipts.map((r) => withPrimaryAccount(r)));
+    if (promiseLink) {
+      const cariRef = doc(db, getPath(CARILER_COLL), data.cariId);
+      await runTransaction(db, async tx => {
+        const snap = await tx.get(cariRef);
+        const cari = snap.data() as Cari | undefined;
+        const current = cari?.collectionPromise;
+        if (!cari || cari.isActive === false || cari.type === 'supplier' || !current ||
+          current.revision !== promiseLink.revision || collectionPromiseId(current) !== promiseLink.id ||
+          current.currency !== data.currency || (cari.currency || 'TRY') !== data.currency) {
+          throw new Error('Tahsilat sözü değişti. Listeyi kontrol edip tekrar deneyin.');
+        }
+        plan.apply(tx);
+      });
+    } else {
+      const batch = writeBatch(db);
+      plan.apply(batch);
+      await commitWrite(batch.commit(), 'createTransaction');
+    }
     if (islemData.cariId) {
       const syncPromise = syncSharedStatementIfActive(db, currentUserId, islemData.cariId);
       if (typeof navigator === 'undefined' || navigator.onLine !== false) {
@@ -1006,7 +1036,11 @@ export async function replaceTransaction(oldIslem: Transaction, islemData: Omit<
     const original = removePlan.record || oldIslem;
     const stamp: Record<string, ActorStamp> = { ...stampFields(false) };
     if ((original as any).createdBy) stamp.createdBy = (original as any).createdBy;
-    const createPlan = await planCreateTransaction(withPrimaryAccount(islemData), linkedReceipts.map((r) => withPrimaryAccount(r)), stamp);
+    const { collectionPromiseId: _requestedLink, ...edited } = islemData;
+    const keepPromiseLink = original.collectionPromiseId && edited.type === 'collection' &&
+      !!edited.account && edited.cariId === original.cariId && (edited.currency || 'TRY') === (original.currency || 'TRY');
+    const data = keepPromiseLink ? { ...edited, collectionPromiseId: original.collectionPromiseId } : edited;
+    const createPlan = await planCreateTransaction(withPrimaryAccount(data), linkedReceipts.map((r) => withPrimaryAccount(r)), stamp);
     const batch = writeBatch(db);
     removePlan.apply(batch);
     createPlan.apply(batch);

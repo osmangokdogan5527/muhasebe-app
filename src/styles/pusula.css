@@ -1873,3 +1873,21 @@ html[data-design-style="pusula"] :is(.fixed.inset-0.z-\[135\]) button.bg-teal-60
 [data-design-style="pusula"] .doc-settings-savebar .text-emerald-300 { color: #047857 !important; }
 [data-design-style="pusula"] .doc-settings-savebar .text-rose-300 { color: #be123c !important; }
 [data-design-style="pusula"] .doc-settings-savebar .text-amber-300 { color: #b45309 !important; }
+
+/* Telefon menüsünde masaüstündeki Pusula marka şeridi. */
+.storm-mobile-brand {
+  padding: 12px;
+  border-radius: 12px;
+  color: #fff;
+  background: #151b34;
+}
+
+[data-design-style="pusula"] .storm-mobile-brand {
+  background: linear-gradient(145deg, var(--accent-600), var(--accent-700));
+}
+
+[data-design-style] .storm-mobile-brand .storm-mobile-brand-badge {
+  background: rgb(255 255 255 / 0.15) !important;
+  border-color: rgb(255 255 255 / 0.28) !important;
+  color: #fff !important;
+}
