@@ -27,6 +27,8 @@ export interface PdfPreviewModalProps {
   generate: () => Promise<GeneratedPdf>;
   /** Başlığın altında gösterilen seçenekler (ör. fiş genişliği 80/58 mm) */
   toolbar?: React.ReactNode;
+  /** Belgeyi açılışta uygulama penceresinin tamamında göster. */
+  fullScreen?: boolean;
   onClose: () => void;
 }
 
@@ -38,7 +40,7 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title, subtitle, shareText, ready = true, generate, toolbar, onClose }) => {
+export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title, subtitle, shareText, ready = true, generate, toolbar, fullScreen = false, onClose }) => {
   const [status, setStatus] = useState<Status>('loading');
   const [pdf, setPdf] = useState<GeneratedPdf | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>('');
@@ -148,18 +150,20 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
   // oluşturduğundan aksi halde Storm AI düğmesi gibi öğeler pencerenin üstünde kalıyordu.
   return createPortal(
     <div
-      className="fixed inset-0 z-[300] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm sm:p-6 animate-fade-in"
+      className={`fixed inset-0 z-[300] flex animate-fade-in ${fullScreen ? '' : 'items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm sm:p-6'}`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
-        className={`storm-doc-modal safe-sheet w-full flex flex-col overflow-hidden border border-white/10 shadow-2xl rounded-t-3xl sm:rounded-2xl ${inlinePreview ? 'sm:max-w-5xl h-[92vh]' : 'sm:max-w-md max-h-[92vh]'}`}
+        className={`storm-doc-modal w-full flex flex-col overflow-hidden ${fullScreen
+          ? 'h-full'
+          : `safe-sheet border border-white/10 shadow-2xl rounded-t-3xl sm:rounded-2xl ${inlinePreview ? 'sm:max-w-5xl h-[92vh]' : 'sm:max-w-md max-h-[92vh]'}`}`}
         style={{ backgroundColor: '#0f1225' }}
       >
         {/* Başlık */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-white/10 shrink-0">
+        <div className={`flex items-center gap-3 px-5 border-b border-white/10 shrink-0 ${fullScreen ? 'pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3' : 'py-4'}`}>
           <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: 'rgba(56, 189, 248, 0.14)', color: '#7dd3fc' }}>
             <FileText size={20} />
           </div>
@@ -182,7 +186,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
         {toolbar && <div className="shrink-0 px-5 py-3 border-b border-white/10">{toolbar}</div>}
 
         {/* İçerik */}
-        <div className={`flex-1 min-h-0 ${inlinePreview && status === 'ready' ? 'bg-[#525659]' : ''}`}>
+        <div className={`flex-1 min-h-0 ${inlinePreview && status === 'ready' ? 'bg-[#525659]' : fullScreen ? 'overflow-y-auto' : ''}`}>
           {status === 'loading' && (
             <div className="h-full min-h-[220px] flex flex-col items-center justify-center gap-3" role="status">
               <Loader2 size={30} className="animate-spin" style={{ color: '#7dd3fc' }} />
@@ -201,7 +205,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
           )}
 
           {status === 'ready' && pdf && inlinePreview && (
-            <iframe title={`${title} önizleme`} src={`${previewUrl}#toolbar=1&view=FitH`} className="w-full h-full border-0" />
+            <iframe title={`${title} önizleme`} src={`${previewUrl}#toolbar=1&view=${fullScreen ? 'Fit' : 'FitH'}`} className="block w-full h-full border-0" />
           )}
 
           {status === 'ready' && pdf && !inlinePreview && (

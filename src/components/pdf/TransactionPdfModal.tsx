@@ -101,6 +101,7 @@ export const TransactionPdfModal: React.FC<TransactionPdfModalProps> = ({ transa
   return (
     <PdfPreviewModal
       isOpen
+      fullScreen={transaction.type === 'collection'}
       title={title}
       subtitle={subtitle}
       shareText={shareText}
