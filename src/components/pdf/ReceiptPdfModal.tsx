@@ -106,6 +106,7 @@ export const ReceiptPdfModal: React.FC<ReceiptPdfModalProps> = ({ data, title = 
   return (
     <PdfPreviewModal
       isOpen
+      fullScreen
       title={title}
       subtitle={`${data.receiptNo}  ·  ${formatMoney(data.grandTotal, data.currency)}`}
       ready={isLoaded}
