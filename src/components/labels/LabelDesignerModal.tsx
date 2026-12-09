@@ -495,7 +495,6 @@ export const LabelDesignerModal: React.FC<LabelDesignerModalProps> = ({ initialS
           isOpen
           title="Ürün Etiketleri"
           subtitle={`${totalLabels} etiket · ${String(settings.widthMm).replace('.', ',')} × ${String(settings.heightMm).replace('.', ',')} mm`}
-          shareText="Ürün etiketleri"
           generate={generate}
           onClose={() => setIsPdfOpen(false)}
         />

@@ -22,7 +22,6 @@ export const ReportPdfModal: React.FC<ReportPdfModalProps> = ({ report, onClose 
       isOpen
       title={report.title}
       subtitle={[report.periodLabel, report.currencyLabel].filter(Boolean).join('  ·  ')}
-      shareText={`${branding.firmName || 'Firmamız'} - ${report.title}`}
       ready={isLoaded}
       generate={generate}
       toolbar={<PdfOptionTabs label="Kağıt" value={paper} options={PAPER_OPTIONS} onChange={setPaper} />}

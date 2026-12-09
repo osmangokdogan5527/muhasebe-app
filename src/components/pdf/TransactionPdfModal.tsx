@@ -96,7 +96,6 @@ export const TransactionPdfModal: React.FC<TransactionPdfModalProps> = ({ transa
   }, [isSale, format, isInvoice, transaction, cari, branding, balance, accountName, linkedInvoiceNo, linkedReceipts, paper]);
 
   const subtitle = [number, transaction.cariName, formatDate(transaction.date)].filter(Boolean).join('  ·  ');
-  const shareText = `${branding.firmName || 'Firmamız'} - ${title}${number ? ` ${number}` : ''}`;
 
   return (
     <PdfPreviewModal
@@ -104,7 +103,6 @@ export const TransactionPdfModal: React.FC<TransactionPdfModalProps> = ({ transa
       fullScreen={transaction.type === 'collection'}
       title={title}
       subtitle={subtitle}
-      shareText={shareText}
       ready={isLoaded}
       generate={generate}
       toolbar={isSale ? (

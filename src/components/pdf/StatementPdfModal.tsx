@@ -31,7 +31,6 @@ export const StatementPdfModal: React.FC<StatementPdfModalProps> = ({ cari, isle
       isOpen
       title="Cari Hesap Ekstresi"
       subtitle={`${cari.name}  ·  ${statementPeriodLabel(startDate, endDate)}`}
-      shareText={`${branding.firmName || 'Firmamız'} - ${cari.name} hesap ekstresi`}
       ready={isLoaded}
       generate={generate}
       toolbar={<PdfOptionTabs label="Kağıt" value={paper} options={PAPER_OPTIONS} onChange={setPaper} />}

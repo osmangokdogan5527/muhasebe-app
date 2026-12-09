@@ -19,8 +19,6 @@ export interface PdfPreviewModalProps {
   title: string;
   /** Başlığın altındaki kısa bilgi, ör. fatura no ve cari adı */
   subtitle?: string;
-  /** Paylaşımda kullanılan kısa mesaj */
-  shareText?: string;
   /** Belge ayarları hazır olana kadar false kalır; hazır olunca PDF üretilir */
   ready?: boolean;
   /** PDF'i üretir. Girdiler değişince yeniden çağrılması için useCallback ile verilmelidir. */
@@ -40,12 +38,13 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title, subtitle, shareText, ready = true, generate, toolbar, fullScreen = false, onClose }) => {
+export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title, subtitle, ready = true, generate, toolbar, fullScreen = false, onClose }) => {
   const [status, setStatus] = useState<Status>('loading');
   const [pdf, setPdf] = useState<GeneratedPdf | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState('');
   const [isSharing, setIsSharing] = useState(false);
+  const [shareError, setShareError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const inlinePreview = useMemo(() => canPreviewPdfInline(), []);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -57,6 +56,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
     let createdUrl = '';
     setStatus('loading');
     setErrorMessage('');
+    setShareError('');
     generate()
       .then((result) => {
         if (cancelled) return;
@@ -102,6 +102,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
 
   const file = useMemo(() => (pdf ? makePdfFile(pdf.blob, pdf.fileName) : null), [pdf]);
   const shareSupported = useMemo(() => (file ? canSharePdf(file) : false), [file]);
+  const unsupportedShare = 'Bu tarayıcı PDF dosyasını doğrudan paylaşamıyor. Android’de Chrome, iPhone’da Safari ile açıp tekrar dene.';
 
   const handleDownload = useCallback(() => {
     if (!pdf) return;
@@ -124,23 +125,19 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
   }, [pdf]);
 
   const handleShare = useCallback(async () => {
-    if (!file) return;
+    if (!file || status !== 'ready' || isSharing) return;
     setIsSharing(true);
+    setShareError('');
     try {
-      const result = await sharePdf(file, title, shareText);
-      if (result === 'unsupported') handleDownload();
+      const result = await sharePdf(file);
+      if (result === 'unsupported') setShareError(unsupportedShare);
     } catch (err) {
       logError(err instanceof Error ? err : new Error(String(err)), 'PdfPreviewModal.share');
-      // Paylaşım açılamadıysa PDF indirilir; kullanıcı WhatsApp'tan ek olarak gönderebilir
-      handleDownload();
-      alertDialog({
-        title: 'Paylaşım açılamadı',
-        message: 'PDF telefonunuza indirildi. WhatsApp\'ta sohbeti açıp ataç (📎) > Belge ile "İndirilenler" klasöründen gönderebilirsiniz.',
-      });
+      setShareError('PDF paylaşım menüsüne aktarılamadı. Storm’u Android’de Chrome, iPhone’da Safari ile açıp tekrar dene. Dosya indirilmedi.');
     } finally {
       setIsSharing(false);
     }
-  }, [file, title, shareText, handleDownload]);
+  }, [file, status, isSharing, unsupportedShare]);
 
   if (!isOpen) return null;
 
@@ -226,7 +223,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
             {shareSupported && (
               <button type="button" onClick={handleShare} disabled={status !== 'ready' || isSharing} className={buttonBase} style={{ backgroundColor: '#16a34a', color: '#ffffff' }}>
                 {isSharing ? <Loader2 size={17} className="animate-spin" /> : <Share2 size={17} />}
-                Paylaş (WhatsApp, E-posta...)
+                PDF Paylaş
               </button>
             )}
             <button type="button" onClick={handleDownload} disabled={status !== 'ready'} className={buttonBase} style={{ backgroundColor: 'var(--accent-600, #0284c7)', color: '#ffffff' }}>
@@ -236,6 +233,11 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
               <ExternalLink size={17} /> {inlinePreview ? 'Yeni Sekmede Aç' : 'PDF\'i Aç'}
             </button>
           </div>
+          {status === 'ready' && (shareError || shareSupported || !inlinePreview) && (
+            <p role="status" className="text-center sm:text-left text-xs" style={{ color: '#94a3b8' }}>
+              {shareError || (shareSupported ? 'İndirmeden göndermek için paylaşım menüsünden WhatsApp’ı seç.' : unsupportedShare)}
+            </p>
+          )}
           <p className="flex items-center justify-center sm:justify-start gap-1.5 text-[11px]" style={{ color: '#94a3b8' }}>
             <Printer size={12} /> Yazdırmak için PDF'i açıp kendi PDF programınızdan yazdırın.
           </p>
