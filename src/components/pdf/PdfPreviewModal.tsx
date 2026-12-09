@@ -19,14 +19,14 @@ export interface PdfPreviewModalProps {
   title: string;
   /** Başlığın altındaki kısa bilgi, ör. fatura no ve cari adı */
   subtitle?: string;
-  /** Paylaşımda kullanılan kısa mesaj */
-  shareText?: string;
   /** Belge ayarları hazır olana kadar false kalır; hazır olunca PDF üretilir */
   ready?: boolean;
   /** PDF'i üretir. Girdiler değişince yeniden çağrılması için useCallback ile verilmelidir. */
   generate: () => Promise<GeneratedPdf>;
   /** Başlığın altında gösterilen seçenekler (ör. fiş genişliği 80/58 mm) */
   toolbar?: React.ReactNode;
+  /** Belgeyi açılışta uygulama penceresinin tamamında göster. */
+  fullScreen?: boolean;
   onClose: () => void;
 }
 
@@ -38,12 +38,13 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title, subtitle, shareText, ready = true, generate, toolbar, onClose }) => {
+export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title, subtitle, ready = true, generate, toolbar, fullScreen = false, onClose }) => {
   const [status, setStatus] = useState<Status>('loading');
   const [pdf, setPdf] = useState<GeneratedPdf | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState('');
   const [isSharing, setIsSharing] = useState(false);
+  const [shareError, setShareError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const inlinePreview = useMemo(() => canPreviewPdfInline(), []);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -55,6 +56,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
     let createdUrl = '';
     setStatus('loading');
     setErrorMessage('');
+    setShareError('');
     generate()
       .then((result) => {
         if (cancelled) return;
@@ -100,6 +102,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
 
   const file = useMemo(() => (pdf ? makePdfFile(pdf.blob, pdf.fileName) : null), [pdf]);
   const shareSupported = useMemo(() => (file ? canSharePdf(file) : false), [file]);
+  const unsupportedShare = 'Bu tarayıcı PDF dosyasını doğrudan paylaşamıyor. Android’de Chrome, iPhone’da Safari ile açıp tekrar dene.';
 
   const handleDownload = useCallback(() => {
     if (!pdf) return;
@@ -122,23 +125,19 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
   }, [pdf]);
 
   const handleShare = useCallback(async () => {
-    if (!file) return;
+    if (!file || status !== 'ready' || isSharing) return;
     setIsSharing(true);
+    setShareError('');
     try {
-      const result = await sharePdf(file, title, shareText);
-      if (result === 'unsupported') handleDownload();
+      const result = await sharePdf(file);
+      if (result === 'unsupported') setShareError(unsupportedShare);
     } catch (err) {
       logError(err instanceof Error ? err : new Error(String(err)), 'PdfPreviewModal.share');
-      // Paylaşım açılamadıysa PDF indirilir; kullanıcı WhatsApp'tan ek olarak gönderebilir
-      handleDownload();
-      alertDialog({
-        title: 'Paylaşım açılamadı',
-        message: 'PDF telefonunuza indirildi. WhatsApp\'ta sohbeti açıp ataç (📎) > Belge ile "İndirilenler" klasöründen gönderebilirsiniz.',
-      });
+      setShareError('PDF paylaşım menüsüne aktarılamadı. Storm’u Android’de Chrome, iPhone’da Safari ile açıp tekrar dene. Dosya indirilmedi.');
     } finally {
       setIsSharing(false);
     }
-  }, [file, title, shareText, handleDownload]);
+  }, [file, status, isSharing, unsupportedShare]);
 
   if (!isOpen) return null;
 
@@ -148,18 +147,20 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
   // oluşturduğundan aksi halde Storm AI düğmesi gibi öğeler pencerenin üstünde kalıyordu.
   return createPortal(
     <div
-      className="fixed inset-0 z-[300] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm sm:p-6 animate-fade-in"
+      className={`fixed inset-0 z-[300] flex animate-fade-in ${fullScreen ? '' : 'items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm sm:p-6'}`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
-        className={`storm-doc-modal safe-sheet w-full flex flex-col overflow-hidden border border-white/10 shadow-2xl rounded-t-3xl sm:rounded-2xl ${inlinePreview ? 'sm:max-w-5xl h-[92vh]' : 'sm:max-w-md max-h-[92vh]'}`}
+        className={`storm-doc-modal w-full flex flex-col overflow-hidden ${fullScreen
+          ? 'h-full'
+          : `safe-sheet border border-white/10 shadow-2xl rounded-t-3xl sm:rounded-2xl ${inlinePreview ? 'sm:max-w-5xl h-[92vh]' : 'sm:max-w-md max-h-[92vh]'}`}`}
         style={{ backgroundColor: '#0f1225' }}
       >
         {/* Başlık */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-white/10 shrink-0">
+        <div className={`flex items-center gap-3 px-5 border-b border-white/10 shrink-0 ${fullScreen ? 'pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3' : 'py-4'}`}>
           <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: 'rgba(56, 189, 248, 0.14)', color: '#7dd3fc' }}>
             <FileText size={20} />
           </div>
@@ -182,7 +183,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
         {toolbar && <div className="shrink-0 px-5 py-3 border-b border-white/10">{toolbar}</div>}
 
         {/* İçerik */}
-        <div className={`flex-1 min-h-0 ${inlinePreview && status === 'ready' ? 'bg-[#525659]' : ''}`}>
+        <div className={`flex-1 min-h-0 ${inlinePreview && status === 'ready' ? 'bg-[#525659]' : fullScreen ? 'overflow-y-auto' : ''}`}>
           {status === 'loading' && (
             <div className="h-full min-h-[220px] flex flex-col items-center justify-center gap-3" role="status">
               <Loader2 size={30} className="animate-spin" style={{ color: '#7dd3fc' }} />
@@ -201,7 +202,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
           )}
 
           {status === 'ready' && pdf && inlinePreview && (
-            <iframe title={`${title} önizleme`} src={`${previewUrl}#toolbar=1&view=FitH`} className="w-full h-full border-0" />
+            <iframe title={`${title} önizleme`} src={`${previewUrl}#toolbar=1&view=${fullScreen ? 'Fit' : 'FitH'}`} className="block w-full h-full border-0" />
           )}
 
           {status === 'ready' && pdf && !inlinePreview && (
@@ -222,7 +223,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
             {shareSupported && (
               <button type="button" onClick={handleShare} disabled={status !== 'ready' || isSharing} className={buttonBase} style={{ backgroundColor: '#16a34a', color: '#ffffff' }}>
                 {isSharing ? <Loader2 size={17} className="animate-spin" /> : <Share2 size={17} />}
-                Paylaş (WhatsApp, E-posta...)
+                PDF Paylaş
               </button>
             )}
             <button type="button" onClick={handleDownload} disabled={status !== 'ready'} className={buttonBase} style={{ backgroundColor: 'var(--accent-600, #0284c7)', color: '#ffffff' }}>
@@ -232,6 +233,11 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({ isOpen, title,
               <ExternalLink size={17} /> {inlinePreview ? 'Yeni Sekmede Aç' : 'PDF\'i Aç'}
             </button>
           </div>
+          {status === 'ready' && (shareError || shareSupported || !inlinePreview) && (
+            <p role="status" className="text-center sm:text-left text-xs" style={{ color: '#94a3b8' }}>
+              {shareError || (shareSupported ? 'İndirmeden göndermek için paylaşım menüsünden WhatsApp’ı seç.' : unsupportedShare)}
+            </p>
+          )}
           <p className="flex items-center justify-center sm:justify-start gap-1.5 text-[11px]" style={{ color: '#94a3b8' }}>
             <Printer size={12} /> Yazdırmak için PDF'i açıp kendi PDF programınızdan yazdırın.
           </p>

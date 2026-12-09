@@ -443,7 +443,7 @@ export const StormLogo = ({
   );
 };
 
-export const APP_VERSION = '2.5.2';
+export const APP_VERSION = '2.5.3';
 
 export const CHANGELOG = {
   version: APP_VERSION,
@@ -688,6 +688,7 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
+  { version: "2.5.3", date: "09.12.2026", changes: ["Tahsilat makbuzu önizlemesi tam ekran açılır. A4/A5 seçimi ve indirme seçenekleri korunur.", "Desteklenen telefon tarayıcılarında PDF Paylaş, dosyayı indirmeden paylaşım menüsüne verir. Paylaşım açılmazsa otomatik indirme yapılmaz."] },
   { version: "2.5.2", date: "08.12.2026", changes: ["PDF aktarımı tek dosyada 100 sayfaya ve 5.000 cariye kadar önizleme yapabilir. Okunan ve incelenecek satırlar ayrı gösterilir.", "Önizlemede cari adı, bakiye tutarı, borç/alacak yönü ve para birimi elle düzeltilebilir.", "TL, USD ve EUR ayrı değerlendirilir; çevrim yapılmaz. Açık Döviz Cinsi etiketleri desteklenir."] },
   { version: "2.5.1", date: "08.12.2026", changes: ["Akıllı PDF Aktarım, KPB ve Döviz Bakiyesi sütunları olan Bakiyeler Listesi raporlarını okuyabilir. Aynı bakiye iki kez yazılmaz.", "Tanınmayan başlıklarda Ayarlar’daki Google Gemini anahtarı kullanılabilir. Yalnızca izin verilen sütun başlıkları gönderilir; müşteri bilgileri ve tutarlar Gemini’ye gönderilmez."] },
   { version: "2.5.0", date: "08.12.2026", changes: ["Cariler → Akıllı PDF Aktarım ile metin seçilebilen bakiye PDF’lerinden yeni müşteri kartları ve açılış bakiyeleri eklenebilir.", "Kaydetmeden önce bakiye yönü ve para birimi görünür. Eşleşen müşteriler değişmez; taranmış belgeler desteklenmez."] },

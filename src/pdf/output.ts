@@ -40,33 +40,18 @@ export function canSharePdf(file: File): boolean {
 export type ShareResult = 'shared' | 'cancelled' | 'unsupported';
 
 /**
- * PDF'i telefonun paylaşım menüsüyle paylaşır (WhatsApp, e-posta...).
- * Android'de WhatsApp, dosyayla birlikte başlık/metin gönderildiğinde paylaşımı sıklıkla reddeder;
- * bu yüzden önce yalnızca dosya denenir, olmazsa başlık ve metinle tekrar denenir.
- * Kullanıcının kendisi kapattığında 'cancelled', paylaşım yapılamadığında hata fırlatılır.
+ * PDF'i indirmeden sistem menüsüne belge olarak verir. Paylaşımı ilk dokunuşta
+ * çağır: tarayıcı kullanıcı etkileşimi ister; aynı tıklamada yeniden denenmez.
  */
-export async function sharePdf(file: File, title: string, text?: string): Promise<ShareResult> {
+export async function sharePdf(file: File): Promise<ShareResult> {
   if (!canSharePdf(file)) return 'unsupported';
-  const attempts: ShareData[] = [
-    { files: [file] },
-    { files: [file], title },
-    ...(text ? [{ files: [file], title, text }] : []),
-  ];
-  let lastError: unknown = null;
-  for (const data of attempts) {
-    try {
-      if (typeof navigator.canShare === 'function' && !navigator.canShare(data)) continue;
-      await navigator.share(data);
-      return 'shared';
-    } catch (err: any) {
-      // Kullanıcı paylaşım penceresini kendisi kapattı
-      if (err && err.name === 'AbortError') return 'cancelled';
-      lastError = err;
-      // İzin/etkileşim hatası: yeni bir dokunuş olmadan tekrar denenemez
-      if (err && err.name === 'NotAllowedError') break;
-    }
+  try {
+    await navigator.share({ files: [file] });
+    return 'shared';
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') return 'cancelled';
+    throw err;
   }
-  throw lastError instanceof Error ? lastError : new Error('Paylaşım yapılamadı');
 }
 
 /** Telefonun ya da bilgisayarın kendi PDF görüntüleyicisinde açmayı dener; olmazsa indirir. */

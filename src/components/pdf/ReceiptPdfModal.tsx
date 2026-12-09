@@ -108,7 +108,6 @@ export const ReceiptPdfModal: React.FC<ReceiptPdfModalProps> = ({ data, title = 
       isOpen
       title={title}
       subtitle={`${data.receiptNo}  ·  ${formatMoney(data.grandTotal, data.currency)}`}
-      shareText={`${branding.firmName || 'Firmamız'} - Satış ${isReceiptFormat(format) ? 'fişi' : 'faturası'} ${data.receiptNo}`}
       ready={isLoaded}
       generate={generate}
       toolbar={
