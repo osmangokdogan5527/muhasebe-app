@@ -1179,6 +1179,7 @@ export default function App() {
             <div className="mobile-quick">
               <FieldSale
                 stoklar={stoklar}
+                islemler={islemler}
                 cariler={cariler}
                 bankAccounts={bankAccounts}
                 presetCari={null}
@@ -1190,6 +1191,7 @@ export default function App() {
           ) : (
             <PosView
               stocks={stoklar}
+              islemler={islemler}
               cariler={cariler}
               bankAccounts={bankAccounts}
               onCompletePosSale={handleCompletePosSale}

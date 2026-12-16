@@ -1,3 +1,4 @@
+import { grossSalesPrice } from './stockPricing';
 import { Stock } from '../types';
 import { PosCartItem, PosPaymentSplit } from '../types/pos';
 import { logError } from './errorLogger';
@@ -41,6 +42,21 @@ export function calculateLineTotal(unitPrice: number, quantity: number, discount
   const discountAmount = (gross * discountRate) / 100;
   const totalLine = Math.max(0, gross - discountAmount);
   return { discountAmount, totalLine };
+}
+
+/** Cari değiştiğinde elle düzenlenmemiş sepet fiyatlarını günceller. */
+export function repricePosCart(
+  items: PosCartItem[],
+  stocks: readonly Stock[],
+  prices: ReadonlyMap<string, { gross: number }>,
+): PosCartItem[] {
+  return items.map(item => {
+    if (item.priceManuallyEdited) return item;
+    const stock = stocks.find(candidate => candidate.id === item.stockId);
+    const unitPrice = prices.get(item.stockId)?.gross ?? (stock ? grossSalesPrice(stock) : item.unitPrice);
+    if (unitPrice === item.unitPrice) return item;
+    return { ...item, unitPrice, ...calculateLineTotal(unitPrice, item.quantity, item.discountRate) };
+  });
 }
 
 /**

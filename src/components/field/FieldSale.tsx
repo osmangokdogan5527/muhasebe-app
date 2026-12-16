@@ -2,9 +2,9 @@ import React, { useMemo, useState, Suspense } from 'react';
 import { lazyWithReload } from '../../utils/lazyWithReload';
 import { Minus, Plus, Trash2, Package, User, Banknote, CreditCard, BookOpen, CheckCircle2, ShoppingCart, ChevronRight, FileText, Eye, EyeOff } from 'lucide-react';
 import { formatQuantity, formatNumber } from '../../pdf/format';
-import { Cari, Stock, BankAccount } from '../../types';
+import { Cari, Stock, BankAccount, Transaction } from '../../types';
 import { PosCartItem, PosPaymentSplit, PosSaleSummary } from '../../types/pos';
-import { calculateLineTotal, calculateCartSummary, findStockByBarcodeOrSearch, generateReceiptNo } from '../../utils/posUtils';
+import { calculateLineTotal, calculateCartSummary, findStockByBarcodeOrSearch, generateReceiptNo, repricePosCart } from '../../utils/posUtils';
 import { parseScannedQrCode } from '../../utils/formatters';
 import { getTodayISO } from '../../utils/dateUtils';
 import { logError } from '../../utils/errorLogger';
@@ -12,7 +12,7 @@ import { QuantityInput } from '../common/QuantityInput';
 import { ReceiptPdfModal, ReceiptInvoiceSource, invoiceSourceFromSummary } from '../pdf/ReceiptPdfModal';
 import { ReceiptSaleData, receiptDataFromPosSummary } from '../../pdf/posReceiptPdf';
 import { Card, SectionTitle, PrimaryButton, SegmentedControl, SearchBox, EmptyState, CariPickerSheet, formatMoney, norm, parseAmount } from './fieldUi';
-import { grossSalesPrice } from '../../utils/stockPricing';
+import { grossSalesPrice, lastCustomerSalePrices } from '../../utils/stockPricing';
 import { checkCreditLimit, confirmCreditLimit } from '../../utils/creditLimit';
 import { QuickCariModal } from '../common/QuickCariModal';
 import { roundMoney } from '../../utils/invoiceMath';
@@ -35,6 +35,7 @@ export interface FieldSaleData {
 
 interface FieldSaleProps {
   stoklar: Stock[];
+  islemler: Transaction[];
   cariler: Cari[];
   bankAccounts: BankAccount[];
   presetCari: Cari | null;
@@ -45,7 +46,7 @@ interface FieldSaleProps {
 
 type PayMethod = 'cash' | 'card' | 'credit';
 
-export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, cariler, bankAccounts, presetCari, onPresetConsumed, onCompleteSale, showToast }) => {
+export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler, bankAccounts, presetCari, onPresetConsumed, onCompleteSale, showToast }) => {
   const [query, setQuery] = useState('');
   const [cart, setCart] = useState<PosCartItem[]>([]);
   const [cari, setCari] = useState<Cari | null>(null);
@@ -64,14 +65,23 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, cariler, bankAcco
   // Seçili carinin güncel hâli (bakiye başka cihazdan değişmiş olabilir)
   const liveCari = useMemo(() => (cari ? cariler.find(c => c.id === cari.id) || cari : null), [cari, cariler]);
 
+  const lastPrices = useMemo(() => lastCustomerSalePrices(islemler, cari?.id, 'TRY'), [islemler, cari?.id]);
+
+  const selectCari = React.useCallback((nextCari: Cari | null) => {
+    setCari(nextCari);
+    if (nextCari?.id === cari?.id) return;
+    const prices = lastCustomerSalePrices(islemler, nextCari?.id, 'TRY');
+    setCart(items => repricePosCart(items, stoklar, prices));
+  }, [cari?.id, islemler, stoklar]);
+
   // Cari ekranından "Satış Yap" ile gelindiyse cariyi seç
   React.useEffect(() => {
     if (presetCari) {
-      setCari(presetCari);
+      selectCari(presetCari);
       setPayMethod('credit');
       onPresetConsumed();
     }
-  }, [presetCari, onPresetConsumed]);
+  }, [presetCari, onPresetConsumed, selectCari]);
 
   const results = useMemo(() => {
     const q = norm(query);
@@ -97,7 +107,7 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, cariler, bankAcco
             return { ...item, quantity, discountAmount, totalLine };
           });
         }
-        const unitPrice = grossSalesPrice(stock);
+        const unitPrice = lastPrices.get(stock.id)?.gross ?? grossSalesPrice(stock);
         const { discountAmount, totalLine } = calculateLineTotal(unitPrice, 1, 0);
         return [...prev, {
           id: `item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -152,9 +162,9 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, cariler, bankAcco
     if (!Number.isFinite(value) || value < 0) return;
     const unitPrice = Math.round(value * 100) / 100;
     setCart(prev => prev.map(item => {
-      if (item.id !== id) return item;
+      if (item.id !== id || item.unitPrice === unitPrice) return item;
       const { discountAmount, totalLine } = calculateLineTotal(unitPrice, item.quantity, item.discountRate);
-      return { ...item, unitPrice, discountAmount, totalLine };
+      return { ...item, unitPrice, priceManuallyEdited: true, discountAmount, totalLine };
     }));
   };
 
@@ -295,7 +305,7 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, cariler, bankAcco
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-white truncate">{item.stockName}</div>
-                      {/* Birim fiyat: stoktan gelir, bu satış için değiştirilebilir */}
+                      {/* Birim fiyat bu satış için değiştirilebilir. */}
                       <div className="mt-1 flex items-center gap-1.5 text-[12px] text-slate-400">
                         <label className="price-edit flex items-center gap-1 rounded-lg border border-white/10 bg-black/20 pl-2 pr-1 focus-within:border-[color:var(--accent-400,#38bdf8)]">
                           <span className="text-slate-400">₺</span>
@@ -435,7 +445,7 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, cariler, bankAcco
         isOpen={isCariPickerOpen}
         cariler={cariler}
         allowNone={payMethod !== 'credit'}
-        onSelect={setCari}
+        onSelect={selectCari}
         onClose={() => setIsCariPickerOpen(false)}
         title="Müşteri Seçin"
         onCreateNew={(name) => setQuickCariName(name)}
@@ -447,7 +457,7 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, cariler, bankAcco
           existingCount={cariler.length}
           onClose={() => setQuickCariName(null)}
           onCreated={(created) => {
-            setCari(created);
+            selectCari(created);
             setQuickCariName(null);
             showToast(`${created.name} eklendi ve seçildi.`, 'success');
           }}

@@ -7,7 +7,7 @@ import { PosSplitPaymentModal } from './PosSplitPaymentModal';
 import { ReceiptPdfModal, ReceiptInvoiceSource, invoiceSourceFromSummary } from '../pdf/ReceiptPdfModal';
 import { receiptDataFromPosSummary } from '../../pdf/posReceiptPdf';
 import { PosParkedSalesModal } from './PosParkedSalesModal';
-import { findStockByBarcodeOrSearch, calculateLineTotal, calculateCartSummary, generateReceiptNo } from '../../utils/posUtils';
+import { findStockByBarcodeOrSearch, calculateLineTotal, calculateCartSummary, generateReceiptNo, repricePosCart } from '../../utils/posUtils';
 import { ShoppingCart, Zap, DollarSign, CreditCard, User, Clock, CheckCircle2, RotateCcw, Search, Plus, Sparkles, HelpCircle, Percent, BookOpen, UserPlus, Eye, EyeOff } from 'lucide-react';
 import { QuickCariModal } from '../common/QuickCariModal';
 import { checkCreditLimit, confirmCreditLimit } from '../../utils/creditLimit';
@@ -15,11 +15,12 @@ import { logError } from '../../utils/errorLogger';
 import { formatDateISO } from '../../utils/dateUtils';
 import { APP_VERSION } from '../../constants';
 import { confirmDialog, alertDialog } from '../../utils/dialogs';
-import { grossSalesPrice } from '../../utils/stockPricing';
+import { grossSalesPrice, lastCustomerSalePrices } from '../../utils/stockPricing';
 import { primaryAccountId } from '../../utils/cashAccounts';
 
 interface PosViewProps {
   stocks: Stock[];
+  islemler: Transaction[];
   cariler: Cari[];
   bankAccounts: BankAccount[];
   onCompletePosSale: (saleData: {
@@ -38,6 +39,7 @@ interface PosViewProps {
 
 export const PosView: React.FC<PosViewProps> = ({
   stocks,
+  islemler,
   cariler,
   bankAccounts,
   onCompletePosSale,
@@ -57,6 +59,15 @@ export const PosView: React.FC<PosViewProps> = ({
   const [isCariDropdownOpen, setIsCariDropdownOpen] = useState<boolean>(false);
   // Seçili carinin güncel hâli (bakiye satış sırasında başka cihazdan değişmiş olabilir)
   const liveCari = useMemo(() => (selectedCari ? cariler.find((c) => c.id === selectedCari.id) || selectedCari : null), [selectedCari, cariler]);
+
+  const lastPrices = useMemo(() => lastCustomerSalePrices(islemler, selectedCari?.id, 'TRY'), [islemler, selectedCari?.id]);
+
+  const selectCari = (nextCari: Cari | null) => {
+    setSelectedCari(nextCari);
+    if (nextCari?.id === selectedCari?.id) return;
+    const prices = lastCustomerSalePrices(islemler, nextCari?.id, 'TRY');
+    setCartItems(items => repricePosCart(items, stocks, prices));
+  };
 
   // ÜRÜN ARAMA & BARKOD
   const [productSearchTerm, setProductSearchTerm] = useState<string>('');
@@ -130,7 +141,7 @@ export const PosView: React.FC<PosViewProps> = ({
           };
           return updated;
         } else {
-          const unitPrice = grossSalesPrice(stock);
+          const unitPrice = lastPrices.get(stock.id)?.gross ?? grossSalesPrice(stock);
           const { discountAmount, totalLine } = calculateLineTotal(unitPrice, 1, 0);
           const newItem: PosCartItem = {
             id: 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
@@ -139,6 +150,7 @@ export const PosView: React.FC<PosViewProps> = ({
             stockName: stock.name,
             unit: stock.unit || 'Adet',
             unitPrice,
+            priceManuallyEdited: false,
             taxRate: (stock.taxRate !== undefined && stock.taxRate !== null) ? stock.taxRate : 0,
             quantity: 1,
             discountRate: 0,
@@ -154,7 +166,7 @@ export const PosView: React.FC<PosViewProps> = ({
     } catch (err: any) {
       logError(err, 'PosView:handleAddToCart');
     }
-  }, []);
+  }, [lastPrices]);
 
   // Klavye kısayolları her zaman güncel sepet, KDV oranı, iskonto ve müşteriyle çalışsın diye
   // işleyiciler her çizimde bu ref'e yazılır (dinleyici yalnızca bir kez bağlanır)
@@ -299,7 +311,7 @@ export const PosView: React.FC<PosViewProps> = ({
               item.quantity,
               item.discountRate
             );
-            return { ...item, unitPrice: price, discountAmount, totalLine };
+            return { ...item, unitPrice: price, priceManuallyEdited: true, discountAmount, totalLine };
           }
           return item;
         })
@@ -436,11 +448,11 @@ export const PosView: React.FC<PosViewProps> = ({
   // ASKIDAKİ SATIŞI GERİ YÜKLE
   const handleRestoreParkedSale = (parked: PosParkedSale) => {
     try {
-      setCartItems(parked.items);
+      setCartItems(parked.items.map(item => ({ ...item, priceManuallyEdited: item.priceManuallyEdited ?? true })));
       setSaleNote(parked.note || '');
       if (parked.cariId) {
         const foundCari = cariler.find((c) => c.id === parked.cariId);
-        if (foundCari) setSelectedCari(foundCari);
+        setSelectedCari(foundCari || null);
       } else {
         setSelectedCari(null);
       }
@@ -794,7 +806,7 @@ export const PosView: React.FC<PosViewProps> = ({
               </label>
               {selectedCari ? (
                 <button
-                  onClick={() => setSelectedCari(null)}
+                  onClick={() => selectCari(null)}
                   className="text-xs font-black text-amber-300 hover:underline cursor-pointer"
                   style={{ color: '#fcd34d' }}
                 >
@@ -875,7 +887,7 @@ export const PosView: React.FC<PosViewProps> = ({
                   <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-slate-900 border-2 border-slate-600 rounded-xl shadow-2xl max-h-48 overflow-y-auto custom-scrollbar">
                     <button
                       onClick={() => {
-                        setSelectedCari(null);
+                        selectCari(null);
                         setIsCariDropdownOpen(false);
                       }}
                       className="w-full text-left p-2.5 hover:bg-slate-800 text-xs font-black text-teal-300 border-b border-slate-700 cursor-pointer"
@@ -897,7 +909,7 @@ export const PosView: React.FC<PosViewProps> = ({
                       <button
                         key={c.id}
                         onClick={() => {
-                          setSelectedCari(c);
+                          selectCari(c);
                           setIsCariDropdownOpen(false);
                           setCariSearchTerm('');
                         }}
@@ -977,7 +989,7 @@ export const PosView: React.FC<PosViewProps> = ({
           existingCount={cariler.length}
           onClose={() => setQuickCariName(null)}
           onCreated={(cari) => {
-            setSelectedCari(cari);
+            selectCari(cari);
             setCariSearchTerm('');
             setQuickCariName(null);
           }}

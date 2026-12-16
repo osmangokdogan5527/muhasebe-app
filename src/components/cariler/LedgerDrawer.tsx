@@ -6,18 +6,18 @@ import { Eye, EyeOff } from 'lucide-react';
 import { CollectionPromiseForm } from './CollectionPromiseForm';
 import { StatementPdfModal } from '../pdf/StatementPdfModal';
 import { Cari, Transaction, Stock } from '../../types';
-import { X, Printer, Download, Plus, ArrowRight, ArrowLeft, RotateCcw, AlertTriangle, Pencil } from 'lucide-react';
+import { X, Printer, Download, Plus, ArrowRight, ArrowLeft, RotateCcw, AlertTriangle, Pencil, Trash2 } from 'lucide-react';
 import { IslemModal } from '../islemler/IslemModal';
 import { PinPromptModal } from '../common/PinPromptModal';
 import { logError } from '../../utils/errorLogger';
 
 
-import { createTransaction, saveCari } from '../../firebase';
+import { createTransaction, removeTransaction, saveCari } from '../../firebase';
 import { calculateInvoiceLine } from '../../utils/invoiceMath';
 import { netSalesPrice } from '../../utils/stockPricing';
 import { formatDateISO, getTodayISO, previousMonthISO } from '../../utils/dateUtils';
-import { alertDialog } from '../../utils/dialogs';
-import { compareTransactions } from '../../utils/cariLedger';
+import { alertDialog, confirmDialog } from '../../utils/dialogs';
+import { compareTransactions, transactionTypeLabel } from '../../utils/cariLedger';
 
 export interface LedgerDrawerProps {
   isOpen: boolean;
@@ -367,9 +367,6 @@ export function LedgerDrawer({
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Deletion states
-
-
   // Extract ledger details for the selected Cari
   const cariLedger = useMemo(() => {
     if (!currentCari) return [];
@@ -550,6 +547,69 @@ export function LedgerDrawer({
   const [isStatementPdfOpen, setIsStatementPdfOpen] = useState(false);
 
 
+  const [pendingDeleteTx, setPendingDeleteTx] = useState<Transaction | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const deleteInProgress = useRef(false);
+
+  const confirmDeleteRow = async (tx: Transaction) => {
+    if (deleteInProgress.current) return;
+    deleteInProgress.current = true;
+    setIsDeleting(true);
+    try {
+      const details = [
+        currentCari.name,
+        transactionTypeLabel(tx),
+        tx.date,
+        tx.invoiceNo,
+        tx.description,
+        balanceHidden ? MASKED_AMOUNT : formatCurrency(tx.amount, tx.currency || currentCari.currency),
+      ].filter(Boolean).join(' · ');
+
+      if (!(await confirmDialog({
+        title: 'Hareketi sil · 1/2',
+        message: `${details}\n\nBu hareketi silmek istiyor musunuz?`,
+        confirmText: 'Devam et',
+        danger: true,
+      }))) return;
+
+      const linkedNotice = tx.linkedReceiptIds?.length
+        ? ' Faturaya bağlı peşin tahsilat veya ödeme kayıtları da silinecek.'
+        : '';
+      if (!(await confirmDialog({
+        title: 'Kalıcı silme · 2/2',
+        message: `${details}\n\nSilme geri alınamaz. Hareketin bakiyeye etkisi geri alınacak.${linkedNotice}`,
+        confirmText: 'Kalıcı olarak sil',
+        danger: true,
+      }))) return;
+
+      await removeTransaction(tx);
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      logError(error, 'LedgerDrawer.confirmDeleteRow');
+      void alertDialog({ title: 'Silme hatası', message: error.message });
+    } finally {
+      deleteInProgress.current = false;
+      setIsDeleting(false);
+    }
+  };
+
+  const handleDeleteRow = (rowId: string) => {
+    if (deleteInProgress.current || pendingDeleteTx) return;
+    const tx = islemler.find((t) => t.id === rowId && t.cariId === currentCari.id);
+    if (!tx || !EDITABLE_TYPES.includes(tx.type)) return;
+    if (tx.linkedInvoiceId) {
+      void alertDialog('Bu hareket bağlı faturayla birlikte silinebilir. Ekstrede bağlı faturanın Sil düğmesini kullanın.');
+      return;
+    }
+
+    const actionKey = ['sale', 'sale_return'].includes(tx.type) ? 'delete_sale' : 'delete_payment';
+    if (!isSecurityActive || userRole === 'admin' || actionPermissions?.[actionKey]) {
+      void confirmDeleteRow(tx);
+    } else {
+      setPendingDeleteTx(tx);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -690,7 +750,7 @@ export function LedgerDrawer({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead className="bg-[#111] text-white/50 print:bg-gray-100 print:text-black sticky top-0 uppercase tracking-widest font-mono text-[9px]">
                     <tr>
-                      <th className="hidden-print print:hidden py-3 pl-2 pr-0 border-b border-white/10 w-8"><span className="sr-only">Düzelt</span></th>
+                      <th className="hidden-print print:hidden py-3 pl-2 pr-0 border-b border-white/10 w-8"><span className="sr-only">Hareket işlemleri</span></th>
                       <th className="py-3 px-4 border-b border-white/10 print:border-black/20 font-semibold">Tarih</th>
                       <th className="py-3 px-4 border-b border-white/10 print:border-black/20 font-semibold">İşlem Türü</th>
                       <th className="py-3 px-4 border-b border-white/10 print:border-black/20 font-semibold">Evrak No</th>
@@ -719,16 +779,28 @@ export function LedgerDrawer({
                           <tr key={row.id || index} className={`hover:bg-white/[0.02] print:text-black ${isOpening ? "bg-white/[0.02]" : ""}`}>
                             <td className="hidden-print print:hidden py-2 pl-2 pr-0 text-center">
                               {!isOpening && row.id && (
-                                <button
-                                  type="button"
-                                  id={`ledger-edit-${row.id}`}
-                                  onClick={() => handleEditRow(row.id)}
-                                  className="p-1.5 rounded-lg text-white/40 hover:text-amber-300 hover:bg-white/10 cursor-pointer"
-                                  title="Bu hareketi düzelt"
-                                  aria-label="Hareketi düzelt"
-                                >
-                                  <Pencil size={14} />
-                                </button>
+                                <div className="inline-flex items-center">
+                                  <button
+                                    type="button"
+                                    id={`ledger-edit-${row.id}`}
+                                    onClick={() => handleEditRow(row.id)}
+                                    className="p-1.5 rounded-lg text-white/40 hover:text-amber-300 hover:bg-white/10 cursor-pointer"
+                                    title="Bu hareketi düzelt"
+                                    aria-label="Hareketi düzelt"
+                                  >
+                                    <Pencil size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteRow(row.id)}
+                                    disabled={isDeleting || !!pendingDeleteTx}
+                                    className="p-1.5 rounded-lg text-red-400 hover:text-red-300 hover:bg-red-500/10 cursor-pointer disabled:opacity-40 disabled:cursor-default"
+                                    title="Bu hareketi sil"
+                                    aria-label="Hareketi sil"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
                               )}
                             </td>
                             <td className="py-3 px-4 text-white/70 print:text-black whitespace-nowrap">{row.date}</td>
@@ -1235,6 +1307,15 @@ export function LedgerDrawer({
           setPendingEditTx(null);
         }}
         onCancel={() => setPendingEditTx(null)}
+      />
+      <PinPromptModal
+        isOpen={!!pendingDeleteTx}
+        escalationPin={escalationPin}
+        onSuccess={() => {
+          if (pendingDeleteTx) void confirmDeleteRow(pendingDeleteTx);
+          setPendingDeleteTx(null);
+        }}
+        onCancel={() => setPendingDeleteTx(null)}
       />
     </>
   );
