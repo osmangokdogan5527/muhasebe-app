@@ -7,7 +7,8 @@ import { TenantLoginPanel } from './auth/TenantLoginPanel';
 import { InstallAppBanner } from './auth/InstallAppBanner';
 import { PusulaAuthHero } from './auth/PusulaAuthHero';
 import { confirmDialog, alertDialog } from '../utils/dialogs';
-import { isMasterCode, MASTER_CODE_LENGTH } from '../utils/masterCode';
+import type { User as FirebaseUser } from 'firebase/auth';
+import { signInFounder, signOutFounder } from '../admin/founderAuth';
 import { FirmsPanel } from '../admin/FirmsPanel';
 
 /** Giriş ekranındaki sürüm notlarında gösterilen güncelleme sayısı (en yeniler) */
@@ -79,8 +80,66 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 }) => {
 
   const [adminTab, setAdminTab] = React.useState<'errors' | 'feedback' | 'firms'>('errors');
-  // Panel açıkken ana kod yalnızca bellekte tutulur (şifre kasasını açmak için); kapanınca silinir
-  const masterCodeRef = React.useRef('');
+  const [founder, setFounder] = React.useState<FirebaseUser | null>(null);
+  const [adminBusy, setAdminBusy] = React.useState(false);
+  const adminRequest = React.useRef(false);
+  const mounted = React.useRef(false);
+  const hasFounderSession = React.useRef(false);
+
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (hasFounderSession.current) void signOutFounder();
+    };
+  }, []);
+
+  const closeAdminDashboard = () => {
+    setShowAdminDashboard(false);
+    setFounder(null);
+    setAdminTab('errors');
+    hasFounderSession.current = false;
+    void signOutFounder();
+  };
+
+  const readLocalList = (key: string) => {
+    try {
+      const data: unknown = JSON.parse(localStorage.getItem(key) || '[]');
+      return Array.isArray(data) ? data : [];
+    } catch (err) {
+      logError(err instanceof Error ? err : new Error(String(err)), 'AuthScreen.readLocalList');
+      return [];
+    }
+  };
+
+  const handleAdminLogin = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!adminPin || adminRequest.current) return;
+    adminRequest.current = true;
+    setAdminBusy(true);
+    setAdminAuthError(null);
+    try {
+      const result = await signInFounder(adminPin);
+      if (!mounted.current) {
+        if (result.ok) await signOutFounder();
+        return;
+      }
+      setAdminPin('');
+      if ('message' in result) {
+        setAdminAuthError(result.message);
+        return;
+      }
+      hasFounderSession.current = true;
+      setFounder(result.user);
+      setErrorLogs(readLocalList('storm_error_logs'));
+      setFeedbackList(readLocalList('storm_feedback_logs'));
+      setShowAdminDashboard(true);
+      setShowAdminLogin(false);
+    } finally {
+      adminRequest.current = false;
+      if (mounted.current) setAdminBusy(false);
+    }
+  };
   const [expandedLogId, setExpandedLogId] = React.useState<string | null>(null);
 
   const isFluidMesh = designStyle === 'fluid-mesh';
@@ -214,67 +273,38 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               Yönetici Paneli
             </button>
           ) : (
-            <div className={`rounded-2xl p-6 animate-fade-in ${adminBoxClass}`}>
+            <form onSubmit={handleAdminLogin} className={`rounded-2xl p-6 animate-fade-in ${adminBoxClass}`}>
               <div className="flex justify-between items-center mb-6">
                 <h3 className={`text-xs font-bold uppercase tracking-widest flex items-center gap-2 ${textPrimary}`}>
                   <Shield size={16} className="text-red-500 shrink-0" />
                   Yönetici Girişi
                 </h3>
-                <button onClick={() => { setShowAdminLogin(false); setAdminPin(''); setAdminAuthError(null); }} className={`transition ${textTertiary} hover:${textPrimary}`}>
+                <button type="button" disabled={adminBusy} onClick={() => { setShowAdminLogin(false); setAdminPin(''); setAdminAuthError(null); }} className={`transition ${textTertiary} hover:${textPrimary}`}>
                   <X size={16} />
                 </button>
               </div>
-              <p className={`text-xs mb-4 font-mono uppercase tracking-widest ${textTertiary}`}>Sistem Loglarına Erişim</p>
+              <label htmlFor="system-admin-code" className={`block text-xs mb-2 ${textSecondary}`}>Yönetici şifresi</label>
               <input
                 id="system-admin-code"
                 type="password"
-                inputMode="numeric"
-                maxLength={MASTER_CODE_LENGTH}
+                autoComplete="current-password"
                 value={adminPin}
-                onChange={(e) => {
-                  const val = e.target.value.replace(/[^0-9]/g, '').slice(0, MASTER_CODE_LENGTH);
-                  setAdminPin(val);
-                  if (adminAuthError) setAdminAuthError(null);
-
-                  // Sistem kayıtları paneli yalnızca yazılım sağlayıcısının koduyla açılır
-                  if (val.length === MASTER_CODE_LENGTH) {
-                    isMasterCode(val).then((ok) => {
-                      if (ok) {
-                        masterCodeRef.current = val;
-                        setShowAdminDashboard(true);
-                        setShowAdminLogin(false);
-                        setAdminPin('');
-                        const logsStr = localStorage.getItem('storm_error_logs');
-                        if (logsStr) {
-                          try {
-                            setErrorLogs(JSON.parse(logsStr));
-                          } catch (parseErr) {
-                            logError(parseErr instanceof Error ? parseErr : new Error(String(parseErr)), 'AuthScreen.parseErrorLogs');
-                          }
-                        }
-                        const fLogsStr = localStorage.getItem('storm_feedback_logs');
-                        if (fLogsStr) {
-                          try {
-                            setFeedbackList(JSON.parse(fLogsStr));
-                          } catch (parseErr) {
-                            logError(parseErr instanceof Error ? parseErr : new Error(String(parseErr)), 'AuthScreen.parseFeedback');
-                          }
-                        }
-                      } else {
-                        setAdminAuthError('Hatalı yönetici şifresi.');
-                        setAdminPin('');
-                      }
-                    }).catch((err) => logError(err instanceof Error ? err : new Error(String(err)), 'AuthScreen.adminCode'));
-                  }
+                disabled={adminBusy}
+                onChange={event => {
+                  setAdminPin(event.target.value);
+                  setAdminAuthError(null);
                 }}
-                placeholder="••••••"
-                className={`w-full text-center text-2xl tracking-[0.5em] placeholder-slate-500 transition outline-none font-mono px-4 py-3 rounded-xl focus:border-red-500/50 ${inputStyleClass}`}
+                className={`w-full outline-none px-4 py-3 rounded-xl ${inputStyleClass}`}
                 autoFocus
+                required
               />
+              <button type="submit" disabled={adminBusy || !adminPin} className={`mt-3 w-full px-4 py-2 rounded-xl text-sm font-bold disabled:opacity-50 ${adminBtnClass}`}>
+                {adminBusy ? 'Doğrulanıyor…' : 'Giriş Yap'}
+              </button>
               {adminAuthError && (
                 <p className="text-red-500 text-xs text-center mt-3 font-bold">{adminAuthError}</p>
               )}
-            </div>
+            </form>
           )}
         </div>
 
@@ -419,7 +449,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </div>
 
         {/* Admin Dashboard Modal */}
-        {showAdminDashboard && (
+        {showAdminDashboard && founder && (
           <div className={`fixed inset-0 z-[100] flex items-center justify-center p-6 ${isLightStyle ? 'bg-slate-900/50 backdrop-blur-md' : 'bg-black/90 backdrop-blur-md'}`}>
             <div className={`w-full max-w-4xl rounded-2xl shadow-2xl flex flex-col max-h-[85vh] animate-fade-in ${
               isLightStyle
@@ -490,7 +520,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     Tümünü Temizle
                   </button>}
                   <button 
-                    onClick={() => { setShowAdminDashboard(false); masterCodeRef.current = ''; setAdminTab('errors'); }} 
+                    onClick={closeAdminDashboard}
                     className={`p-2 rounded-lg transition cursor-pointer ${
                       isLightStyle ? 'bg-slate-100 hover:bg-slate-200 text-slate-500' : 'bg-white/5 hover:bg-white/10 text-white/60 hover:text-white'
                     }`}
@@ -567,7 +597,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 )}
 
                 {adminTab === 'firms' && (
-                  <FirmsPanel masterCode={masterCodeRef.current} isLight={!!isLightStyle} />
+                  <FirmsPanel founder={founder} onSignOut={closeAdminDashboard} isLight={isLightStyle} />
                 )}
 
                 {adminTab === 'feedback' && (
