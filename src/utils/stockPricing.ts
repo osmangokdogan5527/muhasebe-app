@@ -8,7 +8,8 @@
  * Alanı hiç olmayan (1.8.6 öncesi) stoklar KDV dahil kabul edilir; çünkü kasa ve etiket bu fiyatı
  * zaten olduğu gibi kullanıyordu. Yeni stok kartları varsayılan olarak KDV hariç açılır.
  */
-import type { Stock } from '../types';
+import type { Stock, Transaction } from '../types';
+import { compareTransactions } from './cariLedger';
 import { logError } from './errorLogger';
 
 /** Yeni açılan stok kartlarında anahtarın varsayılan konumu */
@@ -21,7 +22,7 @@ function roundUnitPrice(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
 
-function rateOf(stock: PricedStock): number {
+function rateOf(stock: Pick<PricedStock, 'taxRate'>): number {
   const rate = Number(stock.taxRate);
   return Number.isFinite(rate) && rate > 0 ? rate : 0;
 }
@@ -63,4 +64,36 @@ export function grossSalesPrice(stock: PricedStock | null | undefined): number {
 /** Kısa açıklama: "KDV dahil" / "KDV hariç" */
 export function salesPriceTaxLabel(stock: PricedStock | null | undefined): string {
   return salesPriceIncludesTax(stock) ? 'KDV dahil' : 'KDV hariç';
+}
+
+/** Her stok için müşterinin aynı para birimindeki son kayıtlı satış birim fiyatı. */
+export function lastCustomerSalePrices(
+  transactions: readonly Transaction[],
+  cariId: string | undefined,
+  currency: NonNullable<Transaction['currency']>,
+): ReadonlyMap<string, { net: number; gross: number }> {
+  const prices = new Map<string, { net: number; gross: number }>();
+  if (!cariId) return prices;
+
+  try {
+    const sales = transactions
+      .filter(tx => tx.cariId === cariId && tx.type === 'sale' && !tx.isOpeningBalance && (tx.currency || 'TRY') === currency)
+      .sort((a, b) => compareTransactions(b, a));
+
+    for (const sale of sales) {
+      // Eski POS fişlerinde price alanı da KDV dahil kaydedilir.
+      const isPosSale = /^POS-/i.test(sale.invoiceNo || '');
+      for (const line of [...(sale.items || [])].reverse()) {
+        if (!line.stockId || prices.has(line.stockId) || !Number.isFinite(line.price) || line.price < 0) continue;
+        const taxFactor = 1 + rateOf(line) / 100;
+        prices.set(line.stockId, isPosSale
+          ? { net: roundUnitPrice(line.price / taxFactor), gross: line.price }
+          : { net: line.price, gross: Math.round(line.price * taxFactor * 100) / 100 });
+      }
+    }
+  } catch (err) {
+    logError(err instanceof Error ? err : new Error(String(err)), 'stockPricing.lastCustomerSalePrices');
+  }
+
+  return prices;
 }

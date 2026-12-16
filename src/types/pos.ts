@@ -7,6 +7,7 @@ export interface PosCartItem {
   stockName: string;
   unit: string;
   unitPrice: number; // Birim Satış Fiyatı (KDV Dahil)
+  priceManuallyEdited?: boolean;
   taxRate: number; // KDV Oranı (%)
   quantity: number; // Miktar
   discountRate: number; // Satır İskonto Yüzdesi (%)

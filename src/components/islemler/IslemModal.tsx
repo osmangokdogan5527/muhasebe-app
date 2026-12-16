@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Transaction, Cari, Stock, BankAccount, InvoiceItem, LinkedReceiptInput } from '../../types';
 import { calculateInvoiceLine, calculateInvoiceTotals, roundMoney } from '../../utils/invoiceMath';
 import { logError } from '../../utils/errorLogger';
-import { netSalesPrice } from '../../utils/stockPricing';
+import { lastCustomerSalePrices, netSalesPrice } from '../../utils/stockPricing';
 import { createTransaction, replaceTransaction } from '../../firebase';
 import { Plus, Trash2, X, Search, FileText, CreditCard, Wallet, AlertCircle, Check, ScanBarcode, ArrowRightLeft, DollarSign, FileCheck, Scan, PlusCircle, MinusCircle, RefreshCw } from 'lucide-react';
 import BarcodeScannerModal from '../BarcodeScannerModal';
@@ -24,6 +24,8 @@ export interface IslemModalProps {
   aiPrefilledData?: any;
   onClearAiData?: () => void;
 }
+
+type InvoiceDraftItem = InvoiceItem & { priceManuallyEdited?: boolean };
 
 export function IslemModal({
   isOpen,
@@ -168,7 +170,7 @@ const theme = useMemo(() => {
   const [isConvertedAmountEdited, setIsConvertedAmountEdited] = useState<boolean>(false);
 
   // Dynamic Invoice Line items
-  const [invoiceItems, setInvoiceItems] = useState<InvoiceItem[]>([
+  const [invoiceItems, setInvoiceItems] = useState<InvoiceDraftItem[]>([
     { stockId: '', stockName: '', quantity: 1, unit: 'Adet', price: 0, taxRate: 0, total: 0 }
   ]);
 
@@ -225,6 +227,61 @@ const activeCariCurrency = useMemo(() => {
     }
   }, [selectedCariId, cariler]);
 
+  const useCustomerPrices = modalType === 'sale' && !editingTransaction;
+  const lastPrices = useMemo(() => lastCustomerSalePrices(
+    islemler,
+    useCustomerPrices ? selectedCariId : undefined,
+    activeCariCurrency,
+  ), [islemler, useCustomerPrices, selectedCariId, activeCariCurrency]);
+
+  const defaultPrice = useCallback((stock: Stock) => {
+    if (modalType === 'sale' || modalType === 'sale_return') {
+      return lastPrices.get(stock.id)?.net ?? netSalesPrice(stock);
+    }
+    return stock.purchasePrice;
+  }, [modalType, lastPrices]);
+
+  const selectInvoiceCari = (id: string) => {
+    setSelectedCariId(id);
+    if (!useCustomerPrices || id === selectedCariId) return;
+    const currency = cariler.find(cari => cari.id === id)?.currency || 'TRY';
+    const prices = lastCustomerSalePrices(islemler, id, currency);
+    setInvoiceItems(items => items.map(item => {
+      if (!item.stockId || item.priceManuallyEdited) return item;
+      const stock = stoklar.find(candidate => candidate.id === item.stockId);
+      const price = prices.get(item.stockId)?.net ?? (stock ? netSalesPrice(stock) : item.price);
+      if (price === item.price) return item;
+      return { ...item, price, total: calculateInvoiceLine(item.quantity, price, item.taxRate).total };
+    }));
+  };
+
+  const addScannedStock = useCallback((stock: Stock) => {
+    setInvoiceItems(items => {
+      const existing = items.findIndex(item => item.stockId === stock.id);
+      if (existing >= 0) {
+        return items.map((item, index) => {
+          if (index !== existing) return item;
+          const quantity = (item.quantity || 0) + 1;
+          return { ...item, quantity, total: calculateInvoiceLine(quantity, item.price, item.taxRate).total };
+        });
+      }
+
+      const price = defaultPrice(stock);
+      const newItem: InvoiceDraftItem = {
+        stockId: stock.id,
+        stockName: stock.name,
+        unit: stock.unit,
+        quantity: 1,
+        price,
+        taxRate: stock.taxRate,
+        total: calculateInvoiceLine(1, price, stock.taxRate).total,
+      };
+      const empty = items.findIndex(item => !item.stockId);
+      return empty < 0 ? [...items, newItem] : items.map((item, index) => index === empty ? newItem : item);
+    });
+    setFormError('');
+  }, [defaultPrice]);
+
   // Handle physical barcode scanner input globally
   useEffect(() => {
     const handleHardwareScan = (e: Event) => {
@@ -232,43 +289,10 @@ const activeCariCurrency = useMemo(() => {
       const code = (customEvent.detail.code || '').trim();
       if (!code) return;
 
-      if (isOpen && ['sale', 'purchase', 'sale_return', 'purchase_return'].includes(modalType)) {
+      if (isOpen && isInvoice) {
         const scannedStock = stoklar.find(s => s.barcode === code || s.code === code);
         if (scannedStock) {
-          const existingItemIndex = invoiceItems.findIndex(item => item.stockId === scannedStock.id);
-          if (existingItemIndex >= 0) {
-            const updatedItems = [...invoiceItems];
-            const item = updatedItems[existingItemIndex];
-            const newQty = (item.quantity || 0) + 1;
-            updatedItems[existingItemIndex] = {
-              ...item,
-              quantity: newQty,
-              total: calculateInvoiceLine(newQty, item.price, item.taxRate).total
-            };
-            setInvoiceItems(updatedItems);
-          } else {
-            const price = modalType === 'sale' || modalType === 'sale_return' 
-              ? netSalesPrice(scannedStock) 
-              : scannedStock.purchasePrice;
-            const emptyRowIndex = invoiceItems.findIndex(item => !item.stockId);
-            const newItem = {
-              stockId: scannedStock.id,
-              stockName: scannedStock.name,
-              quantity: 1,
-              unit: scannedStock.unit,
-              price: price,
-              taxRate: scannedStock.taxRate,
-              total: calculateInvoiceLine(1, price, scannedStock.taxRate).total
-            };
-            if (emptyRowIndex >= 0) {
-              const updatedItems = [...invoiceItems];
-              updatedItems[emptyRowIndex] = newItem;
-              setInvoiceItems(updatedItems);
-            } else {
-              setInvoiceItems([...invoiceItems, newItem]);
-            }
-          }
-          setFormError('');
+          addScannedStock(scannedStock);
 
           // Electronic beep audio confirmation
           try {
@@ -294,7 +318,7 @@ const activeCariCurrency = useMemo(() => {
     return () => {
       window.removeEventListener('global-hardware-barcode-scan', handleHardwareScan);
     };
-  }, [isOpen, modalType, invoiceItems, stoklar]);
+  }, [isOpen, isInvoice, stoklar, addScannedStock]);
 
   // Calculate default converted amount based on rate & currencies
   const invoiceTotals = useMemo(() => calculateInvoiceTotals(invoiceItems), [invoiceItems]);
@@ -376,10 +400,12 @@ const activeCariCurrency = useMemo(() => {
         }
 
         const qty = aiPrefilledData.miktar || 1;
-        const price = aiPrefilledData.fiyat || matchedPrice || 1;
+        const currency = cariler.find(cari => cari.id === cariId)?.currency || 'TRY';
+        const lastPrice = useCustomerPrices ? lastCustomerSalePrices(islemler, cariId, currency).get(stockId)?.net : undefined;
+        const price = aiPrefilledData.fiyat ?? lastPrice ?? (matchedPrice || 1);
         const taxRate = aiPrefilledData.kdv !== undefined ? aiPrefilledData.kdv : 0;
         
-        setInvoiceItems([{ stockId, stockName: matchedStockName, quantity: qty, unit: matchedUnit, price, taxRate, total: calculateInvoiceLine(qty, price, taxRate).total }]);
+        setInvoiceItems([{ stockId, stockName: matchedStockName, quantity: qty, unit: matchedUnit, price, taxRate, priceManuallyEdited: aiPrefilledData.fiyat != null, total: calculateInvoiceLine(qty, price, taxRate).total }]);
       }
       
       if (onClearAiData) onClearAiData();
@@ -442,16 +468,18 @@ const activeCariCurrency = useMemo(() => {
 
 const handleItemFieldChange = (index: number, field: keyof InvoiceItem, value: any) => {
     const updated = [...invoiceItems];
-    const item = updated[index];
+    const item = { ...updated[index] };
+    updated[index] = item;
 
     if (field === 'stockId') {
+      item.priceManuallyEdited = false;
       const selectedStock = stoklar.find(s => s.id === value);
       if (selectedStock) {
         item.stockId = selectedStock.id;
         item.stockName = selectedStock.name;
         item.unit = selectedStock.unit;
         // Varsayılan fiyat: satış faturası KDV hariç satış fiyatı, alış faturası alış fiyatı
-        item.price = ['sale', 'sale_return'].includes(modalType) ? netSalesPrice(selectedStock) : selectedStock.purchasePrice;
+        item.price = defaultPrice(selectedStock);
         item.taxRate = selectedStock.taxRate;
       } else {
         item.stockId = '';
@@ -462,6 +490,7 @@ const handleItemFieldChange = (index: number, field: keyof InvoiceItem, value: a
       }
     } else {
       (item as any)[field] = value;
+      if (field === 'price') item.priceManuallyEdited = true;
     }
 
     // Recalculate total for this row
@@ -486,46 +515,7 @@ const handleItemFieldChange = (index: number, field: keyof InvoiceItem, value: a
     const scannedStock = stoklar.find(s => s.barcode === parsed || s.code === parsed);
     
     if (scannedStock) {
-      // Check if already in invoice
-      const existingItemIndex = invoiceItems.findIndex(item => item.stockId === scannedStock.id);
-      
-      if (existingItemIndex >= 0) {
-        // Increment quantity
-        const updatedItems = [...invoiceItems];
-        const item = updatedItems[existingItemIndex];
-        const newQty = (item.quantity || 0) + 1;
-        
-        updatedItems[existingItemIndex] = {
-          ...item,
-          quantity: newQty,
-          total: calculateInvoiceLine(newQty, item.price, item.taxRate).total
-        };
-        setInvoiceItems(updatedItems);
-      } else {
-        // Add new line item
-        const price = ['sale', 'sale_return'].includes(modalType) ? netSalesPrice(scannedStock) : scannedStock.purchasePrice;
-        
-        // Check if there is an empty row we can fill
-        const emptyRowIndex = invoiceItems.findIndex(item => !item.stockId);
-        
-        const newItem = {
-          stockId: scannedStock.id,
-          stockName: scannedStock.name,
-          quantity: 1,
-          unit: scannedStock.unit,
-          price: price,
-          taxRate: scannedStock.taxRate,
-          total: calculateInvoiceLine(1, price, scannedStock.taxRate).total
-        };
-
-        if (emptyRowIndex >= 0) {
-          const updatedItems = [...invoiceItems];
-          updatedItems[emptyRowIndex] = newItem;
-          setInvoiceItems(updatedItems);
-        } else {
-          setInvoiceItems([...invoiceItems, newItem]);
-        }
-      }
+      addScannedStock(scannedStock);
       setBarcodeInput('');
     } else {
       setFormError(`"${parsed}" kodlu/barkodlu ürün bulunamadı.`);
@@ -558,7 +548,9 @@ const handleItemFieldChange = (index: number, field: keyof InvoiceItem, value: a
     try {
       if (['sale', 'purchase', 'sale_return', 'purchase_return'].includes(modalType)) {
         // Validate Invoice Rows
-        const validItems = invoiceItems.filter(item => item.stockId !== '');
+        const validItems = invoiceItems
+          .filter(item => item.stockId !== '')
+          .map(({ priceManuallyEdited, ...item }) => item);
         if (validItems.length === 0) {
           setFormError('Faturaya en az bir ürün veya hizmet eklemelisiniz.');
           setIsSubmitting(false);
@@ -716,7 +708,7 @@ const handleItemFieldChange = (index: number, field: keyof InvoiceItem, value: a
                         id="form-islem-cari"
                         required
                         value={selectedCariId}
-                        onChange={(e) => setSelectedCariId(e.target.value)}
+                        onChange={(e) => selectInvoiceCari(e.target.value)}
                         className="w-full px-3 py-2.5 bg-white border border-slate-200 focus:border-teal-500 focus:ring-teal-500 rounded-lg text-xs text-slate-900 transition font-medium cursor-pointer"
                       >
                         <option value="">-- Cari Seçin --</option>
@@ -897,9 +889,9 @@ const handleItemFieldChange = (index: number, field: keyof InvoiceItem, value: a
                                 id={`form-row-price-${index}`}
                                 type="number"
                                 min="0"
-                                step="0.01"
+                                step="any"
                                 required
-                                value={item.price || ''}
+                                value={item.stockId ? item.price : ''}
                                 onChange={(e) => handleItemFieldChange(index, 'price', parseFloat(e.target.value) || 0)}
                                 className="w-full pl-2 pr-7 py-2 bg-white border border-slate-200 rounded-md text-xs text-slate-900 font-bold font-mono focus:outline-hidden focus:border-teal-500 transition"
                               />
@@ -1215,38 +1207,7 @@ const handleItemFieldChange = (index: number, field: keyof InvoiceItem, value: a
           const parsed = parseScannedQrCode(code);
           const scannedStock = stoklar.find(s => s.barcode === parsed || s.code === parsed);
           if (scannedStock) {
-            const existingItemIndex = invoiceItems.findIndex(item => item.stockId === scannedStock.id);
-            if (existingItemIndex >= 0) {
-              const updatedItems = [...invoiceItems];
-              const item = updatedItems[existingItemIndex];
-              const newQty = (item.quantity || 0) + 1;
-              updatedItems[existingItemIndex] = {
-                ...item,
-                quantity: newQty,
-                total: calculateInvoiceLine(newQty, item.price, item.taxRate).total
-              };
-              setInvoiceItems(updatedItems);
-            } else {
-              const price = ['sale', 'sale_return'].includes(modalType) ? netSalesPrice(scannedStock) : scannedStock.purchasePrice;
-              const emptyRowIndex = invoiceItems.findIndex(item => !item.stockId);
-              const newItem = {
-                stockId: scannedStock.id,
-                stockName: scannedStock.name,
-                quantity: 1,
-                unit: scannedStock.unit,
-                price: price,
-                taxRate: scannedStock.taxRate,
-                total: calculateInvoiceLine(1, price, scannedStock.taxRate).total
-              };
-              if (emptyRowIndex >= 0) {
-                const updatedItems = [...invoiceItems];
-                updatedItems[emptyRowIndex] = newItem;
-                setInvoiceItems(updatedItems);
-              } else {
-                setInvoiceItems([...invoiceItems, newItem]);
-              }
-            }
-            setFormError('');
+            addScannedStock(scannedStock);
           } else {
             setFormError(`"${parsed}" kodlu/barkodlu ürün bulunamadı.`);
           }
