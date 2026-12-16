@@ -14,7 +14,6 @@ import {
   createUserWithEmailAndPassword,
   getAuth,
   inMemoryPersistence,
-  onAuthStateChanged,
   setPersistence,
   signInWithEmailAndPassword,
   signOut,
@@ -26,6 +25,7 @@ import {
   collection,
   doc,
   getDocs,
+  getDocsFromServer,
   initializeFirestore,
   setDoc,
   updateDoc,
@@ -40,7 +40,6 @@ import { FIRM_REGISTRY_COLL, FirmStatus, normalizeFirmStatus } from './firmRegis
 import { SealedPassword, sealPassword } from './passwordVault';
 
 export const FOUNDER_EMAIL = 'kurucu.panel@storm.com';
-export const MIN_FOUNDER_PASSWORD_LENGTH = 8;
 
 const FOUNDER_APP = 'storm-kurucu';
 const CREATOR_APP = 'storm-kurucu-firma-olustur';
@@ -79,35 +78,17 @@ export function isPermissionDenied(err: unknown): boolean {
   return /permission|insufficient/i.test(String((err as any)?.code || '') + String((err as any)?.message || ''));
 }
 
-/** Kurucu oturumu açık mı (sayfa yenilense de hatırlanır) */
-export function watchFounder(callback: (user: User | null) => void): () => void {
-  try {
-    return onAuthStateChanged(founderAuth(), callback);
-  } catch (err) {
-    logError(toErr(err), 'founderAuth.watch');
-    callback(null);
-    return () => undefined;
-  }
-}
-
+/** Yönetim paneli için Firebase hesabını ve sunucu tarafındaki kurucu yetkisini doğrula. */
 export async function signInFounder(password: string): Promise<{ ok: true; user: User } | { ok: false; message: string }> {
   try {
-    const cred = await signInWithEmailAndPassword(founderAuth(), FOUNDER_EMAIL, password);
+    const auth = founderAuth();
+    await setPersistence(auth, inMemoryPersistence);
+    const cred = await signInWithEmailAndPassword(auth, FOUNDER_EMAIL, password);
+    await getDocsFromServer(query(collection(founderDb(), FIRM_REGISTRY_COLL), limit(1)));
     return { ok: true, user: cred.user };
   } catch (err) {
+    await signOutFounder();
     logError(toErr(err), 'founderAuth.signIn');
-    return { ok: false, message: describeFounderError(err) };
-  }
-}
-
-export async function createFounderAccount(password: string): Promise<{ ok: true; user: User } | { ok: false; message: string }> {
-  if ((password || '').length < MIN_FOUNDER_PASSWORD_LENGTH) return { ok: false, message: `Kurucu şifresi en az ${MIN_FOUNDER_PASSWORD_LENGTH} karakter olmalıdır.` };
-  try {
-    const cred = await createUserWithEmailAndPassword(founderAuth(), FOUNDER_EMAIL, password);
-    await updateProfile(cred.user, { displayName: 'Sistem Kurucusu' });
-    return { ok: true, user: cred.user };
-  } catch (err) {
-    logError(toErr(err), 'founderAuth.create');
     return { ok: false, message: describeFounderError(err) };
   }
 }
