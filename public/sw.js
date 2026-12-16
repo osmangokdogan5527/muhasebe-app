@@ -9,7 +9,7 @@
  * - Ekranlar ayrı dosyalarda olduğu için derlemenin dosya listesi (asset-manifest.json)
  *   okunup hepsi önceden önbelleğe alınır; eski sürümlerden kalan dosyalar silinir.
  */
-const CACHE_NAME = 'storm-pwa-v4';
+const CACHE_NAME = 'storm-pwa-v5';
 const ASSET_MANIFEST_URL = './asset-manifest.json';
 const PRECACHE_CONCURRENCY = 4;
 const APP_SHELL = [
@@ -17,11 +17,11 @@ const APP_SHELL = [
   './index.html',
   './manifest.webmanifest',
   './icon.ico?v=pusula',
-  './icons/icon-192.png?v=pusula',
-  './icons/icon-512.png?v=pusula',
-  './icons/icon-maskable-192.png?v=pusula',
-  './icons/icon-maskable-512.png?v=pusula',
-  './icons/apple-touch-icon.png?v=pusula'
+  './icons/icon-192.png?v=pusula-2',
+  './icons/icon-512.png?v=pusula-2',
+  './icons/icon-maskable-192.png?v=pusula-2',
+  './icons/icon-maskable-512.png?v=pusula-2',
+  './icons/apple-touch-icon.png?v=pusula-2'
 ];
 
 // index.html içindeki derleme dosyalarını (assets/…js, …css) bulup önbelleğe alır.
