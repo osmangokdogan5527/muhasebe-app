@@ -443,13 +443,13 @@ export const StormLogo = ({
   );
 };
 
-export const APP_VERSION = '2.5.5';
+export const APP_VERSION = '2.5.6';
 
 export const CHANGELOG = {
   version: APP_VERSION,
   features: [
-    "Cari ekstrede Düzelt’in yanındaki Sil düğmesi, işlem kaldırılmadan önce iki kez onay ister.",
-    "Normal Satış ve Hızlı Satış, aynı müşterinin aynı ürün için son satış fiyatını getirir. Ürün kartındaki liste fiyatı değişmez.",
+    "iPhone ve Android ana ekranındaki lacivert Pusula simgesi ortalandı.",
+    "Android’de yuvarlak ve köşeleri yumuşatılmış simgeler için kenar boşluğu düzenlendi.",
   ],
   fixes: []
 };
@@ -691,7 +691,11 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
-  { version: "2.5.5", date: "16.12.2026", changes: CHANGELOG.features },
+  { version: "2.5.6", date: "17.12.2026", changes: CHANGELOG.features },
+  { version: "2.5.5", date: "16.12.2026", changes: [
+    "Cari ekstrede Düzelt’in yanındaki Sil düğmesi, işlem kaldırılmadan önce iki kez onay ister.",
+    "Normal Satış ve Hızlı Satış, aynı müşterinin aynı ürün için son satış fiyatını getirir. Ürün kartındaki liste fiyatı değişmez.",
+  ] },
   { version: "2.5.4", date: "09.12.2026", changes: ["Satış faturası, fiş ve makbuz önizlemeleri tam ekran açılır. PDF görüntüleyici, açılışta sayfanın tamamını ekrana sığdırır."] },
   { version: "2.5.3", date: "09.12.2026", changes: ["Tahsilat makbuzu önizlemesi tam ekran açılır. A4/A5 seçimi ve indirme seçenekleri korunur.", "Desteklenen telefon tarayıcılarında PDF Paylaş, dosyayı indirmeden paylaşım menüsüne verir. Paylaşım açılmazsa otomatik indirme yapılmaz."] },
   { version: "2.5.2", date: "08.12.2026", changes: ["PDF aktarımı tek dosyada 100 sayfaya ve 5.000 cariye kadar önizleme yapabilir. Okunan ve incelenecek satırlar ayrı gösterilir.", "Önizlemede cari adı, bakiye tutarı, borç/alacak yönü ve para birimi elle düzeltilebilir.", "TL, USD ve EUR ayrı değerlendirilir; çevrim yapılmaz. Açık Döviz Cinsi etiketleri desteklenir."] },
