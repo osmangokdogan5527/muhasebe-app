@@ -2,8 +2,7 @@
  * Yönetim Paneli > Firmalar (yalnızca sistem kurucusu).
  *
  * Kurucu hesabıyla girilir; firmalar listelenir, şifre kasasındaki şifre gösterilir, firma
- * dondurulur / yeniden başlatılır, silinir ya da yeni firma kurulur. İlk kurulumda kurucu
- * hesabı açılır ve Firebase'e yapıştırılacak güvenlik kuralları gösterilir.
+ * dondurulur / yeniden başlatılır, silinir ya da yeni firma kurulur.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -13,18 +12,18 @@ import type { User } from 'firebase/auth';
 import { logError } from '../utils/errorLogger';
 import { suggestTenantCode } from '../utils/tenantAuth';
 import {
-  FirmRecord, MIN_FOUNDER_PASSWORD_LENGTH, buildFirestoreRules, createFirmFromPanel, createFounderAccount, deleteFirm,
-  isPermissionDenied, listFirms, setFirmStatus, signInFounder, signOutFounder, watchFounder,
+  FirmRecord, buildFirestoreRules, createFirmFromPanel, deleteFirm,
+  isPermissionDenied, listFirms, setFirmStatus,
 } from './founderAuth';
 import { openSealedPassword, unlockVault } from './passwordVault';
 
 interface FirmsPanelProps {
-  /** Panele girilen ana kod (şifre kasasını açmak için; yalnızca bellekte) */
-  masterCode: string;
+  founder: User;
+  onSignOut: () => void;
   isLight: boolean;
 }
 
-type View = 'loading' | 'login' | 'create' | 'setup' | 'list';
+type View = 'loading' | 'setup' | 'list';
 
 const toErr = (err: unknown) => (err instanceof Error ? err : new Error(String(err)));
 
@@ -37,11 +36,9 @@ function formatDateTime(iso?: string): string {
 
 const STATUS_LABEL: Record<FirmRecord['status'], string> = { active: 'Aktif', suspended: 'Durduruldu', deleted: 'Silindi' };
 
-export const FirmsPanel: React.FC<FirmsPanelProps> = ({ masterCode, isLight }) => {
+export const FirmsPanel: React.FC<FirmsPanelProps> = ({ founder, isLight, onSignOut }) => {
   const [view, setView] = useState<View>('loading');
-  const [founder, setFounder] = useState<User | null>(null);
-  const [password, setPassword] = useState('');
-  const [password2, setPassword2] = useState('');
+  const [vaultPrompt, setVaultPrompt] = useState<{ firm: FirmRecord; code: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [firms, setFirms] = useState<FirmRecord[]>([]);
@@ -83,46 +80,12 @@ export const FirmsPanel: React.FC<FirmsPanelProps> = ({ masterCode, isLight }) =
   }, []);
 
   useEffect(() => {
-    let first = true;
-    const unsub = watchFounder((user) => {
-      setFounder(user);
-      if (first) {
-        first = false;
-        if (user) loadFirms();
-        else setView('login');
-      } else if (!user) {
-        setView('login');
-      }
-    });
+    void loadFirms();
     const timers = hideTimers.current;
     return () => {
-      unsub();
       Object.values(timers).forEach(clearTimeout);
     };
   }, [loadFirms]);
-
-  const handleLogin = async () => {
-    setBusy(true);
-    setError(null);
-    const res = await signInFounder(password);
-    setBusy(false);
-    if ('message' in res) return setError(res.message);
-    setPassword('');
-    loadFirms();
-  };
-
-  const handleCreateFounder = async () => {
-    setError(null);
-    if (password.length < MIN_FOUNDER_PASSWORD_LENGTH) return setError(`Kurucu şifresi en az ${MIN_FOUNDER_PASSWORD_LENGTH} karakter olmalıdır.`);
-    if (password !== password2) return setError('Şifreler eşleşmiyor.');
-    setBusy(true);
-    const res = await createFounderAccount(password);
-    setBusy(false);
-    if ('message' in res) return setError(res.message);
-    setPassword('');
-    setPassword2('');
-    setView('setup');
-  };
 
   const copy = async (key: string, value: string) => {
     try {
@@ -134,17 +97,23 @@ export const FirmsPanel: React.FC<FirmsPanelProps> = ({ masterCode, isLight }) =
     }
   };
 
-  const revealPassword = async (firm: FirmRecord) => {
+  const revealPassword = async (firm: FirmRecord, vaultCode?: string) => {
     if (revealed[firm.code]) {
       setRevealed((r) => { const n = { ...r }; delete n[firm.code]; return n; });
       return;
     }
     if (!firm.sealedPassword) return;
+    if (!vaultKeyRef.current && !vaultCode) {
+      setVaultPrompt({ firm, code: '' });
+      return;
+    }
+    setVaultPrompt(null);
     setRevealing(firm.code);
     setError(null);
     try {
-      if (!vaultKeyRef.current) vaultKeyRef.current = unlockVault(masterCode);
+      if (!vaultKeyRef.current && vaultCode) vaultKeyRef.current = unlockVault(vaultCode);
       const key = await vaultKeyRef.current;
+      if (!key) return;
       const value = await openSealedPassword(firm.sealedPassword, key);
       setRevealed((r) => ({ ...r, [firm.code]: value }));
       clearTimeout(hideTimers.current[firm.code]);
@@ -212,40 +181,8 @@ export const FirmsPanel: React.FC<FirmsPanelProps> = ({ masterCode, isLight }) =
     return <div className={`flex items-center justify-center gap-2 py-12 text-sm ${sub}`}><Loader2 size={16} className="animate-spin" /> Yükleniyor…</div>;
   }
 
-  if (view === 'login' || view === 'create') {
-    const creating = view === 'create';
-    return (
-      <div className="max-w-md mx-auto py-6">
-        <div className={`p-5 rounded-2xl ${card}`}>
-          <div className="flex items-center gap-2 mb-1">
-            <ShieldCheck size={18} className="text-teal-500" />
-            <h3 className={`text-sm font-extrabold ${text}`}>{creating ? 'Kurucu Hesabı Oluştur' : 'Kurucu Girişi'}</h3>
-          </div>
-          <p className={`text-xs mb-4 ${sub}`}>
-            {creating
-              ? 'Firmaları yönetmek için size özel bir hesap açılır. Bu şifreyi kimseyle paylaşmayın; ana koddan farklı ve en az 8 karakter olsun.'
-              : 'Firmaları görmek ve yönetmek için kurucu şifrenizi girin.'}
-          </p>
-          {errorBox}
-          <input id="founder-password" type="password" autoComplete="off" className={input} placeholder="Kurucu şifresi" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !creating) handleLogin(); }} />
-          {creating && (
-            <input id="founder-password2" type="password" autoComplete="off" className={`${input} mt-2`} placeholder="Şifre tekrar" value={password2} onChange={(e) => setPassword2(e.target.value)} />
-          )}
-          <div className="mt-4 flex items-center justify-between gap-2">
-            <button type="button" className={`text-xs font-bold underline underline-offset-2 cursor-pointer ${sub}`} onClick={() => { setError(null); setView(creating ? 'login' : 'create'); }}>
-              {creating ? 'Hesabım var, giriş yap' : 'İlk kez mi? Kurucu hesabı oluştur'}
-            </button>
-            <button id="founder-submit" type="button" disabled={busy || !password} onClick={creating ? handleCreateFounder : handleLogin} className={btnPrimary}>
-              {busy && <Loader2 size={14} className="animate-spin" />} {creating ? 'Oluştur' : 'Giriş'}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   if (view === 'setup') {
-    const uid = founder?.uid || '';
+    const uid = founder.uid;
     const rules = buildFirestoreRules(uid);
     return (
       <div className="space-y-4">
@@ -290,11 +227,44 @@ export const FirmsPanel: React.FC<FirmsPanelProps> = ({ masterCode, isLight }) =
           <button type="button" className={btnGhost} onClick={loadFirms} disabled={busy}><RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Yenile</button>
           <button id="firm-new" type="button" className={btnPrimary} onClick={() => setNewFirm({ name: '', code: '', password: '', codeTouched: false })}><Plus size={14} /> Yeni Firma</button>
           <button type="button" className={btnGhost} onClick={() => setView('setup')}><KeyRound size={14} /> Kurallar</button>
-          <button type="button" className={btnGhost} onClick={() => signOutFounder()}><LogOut size={14} /> Kurucu Çıkışı</button>
+          <button type="button" className={btnGhost} onClick={onSignOut}><LogOut size={14} /> Kurucu Çıkışı</button>
         </div>
       </div>
 
       {errorBox}
+
+      {vaultPrompt && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 p-4">
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="vault-prompt-title"
+            className={`w-full max-w-sm rounded-2xl p-5 shadow-xl ${isLight ? 'bg-white' : 'bg-slate-900'}`}
+            onSubmit={event => {
+              event.preventDefault();
+              void revealPassword(vaultPrompt.firm, vaultPrompt.code);
+            }}
+          >
+            <h3 id="vault-prompt-title" className={`font-bold ${text}`}>Firma şifresini göster</h3>
+            <p className={`my-2 text-xs ${sub}`}>Eski şifre kasasını açmak için kasa kodunu girin.</p>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              aria-label="Kasa kodu"
+              className={input}
+              value={vaultPrompt.code}
+              onChange={event => setVaultPrompt({ ...vaultPrompt, code: event.target.value })}
+              autoFocus
+              required
+            />
+            <div className="mt-3 flex justify-end gap-2">
+              <button type="button" className={btnGhost} onClick={() => setVaultPrompt(null)}>Vazgeç</button>
+              <button type="submit" className={btnPrimary} disabled={!vaultPrompt.code}>Şifreyi Göster</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {newFirm && (
         <div className={`p-4 rounded-2xl ${card}`}>
@@ -352,7 +322,7 @@ export const FirmsPanel: React.FC<FirmsPanelProps> = ({ masterCode, isLight }) =
                         type="button"
                         data-action="reveal"
                         className={btnGhost}
-                        disabled={!firm.sealedPassword || revealing === firm.code}
+                        disabled={!firm.sealedPassword || revealing !== null}
                         title={firm.sealedPassword ? '' : 'Şifre kasada yok: firma bu sürümle bir kez giriş yapınca görünür'}
                         onClick={() => revealPassword(firm)}
                       >
