@@ -3,8 +3,8 @@ import { lazyWithReload } from '../../utils/lazyWithReload';
 import { Minus, Plus, Trash2, Package, User, Banknote, CreditCard, BookOpen, CheckCircle2, ShoppingCart, ChevronRight, FileText, Eye, EyeOff } from 'lucide-react';
 import { formatQuantity, formatNumber } from '../../pdf/format';
 import { Cari, Stock, BankAccount, Transaction } from '../../types';
-import { PosCartItem, PosPaymentSplit, PosSaleSummary } from '../../types/pos';
-import { calculateLineTotal, calculateCartSummary, findStockByBarcodeOrSearch, generateReceiptNo, repricePosCart } from '../../utils/posUtils';
+import { PosCartItem, PosPaymentSplit, PosSaleInput, PosSaleSummary } from '../../types/pos';
+import { calculateLineTotal, calculateCartSummary, findStockByBarcodeOrSearch, generateReceiptNo, repricePosCart, posListPrice, POS_CURRENCY_SYMBOL } from '../../utils/posUtils';
 import { parseScannedQrCode } from '../../utils/formatters';
 import { getTodayISO } from '../../utils/dateUtils';
 import { logError } from '../../utils/errorLogger';
@@ -20,19 +20,6 @@ import { roundMoney } from '../../utils/invoiceMath';
 // Kamera/barkod kütüphanesi büyük olduğu için tarayıcı ilk açıldığında indirilir
 const BarcodeScannerModal = lazyWithReload(() => import('../BarcodeScannerModal'));
 
-export interface FieldSaleData {
-  receiptNo: string;
-  cariId?: string;
-  cariName: string;
-  items: PosCartItem[];
-  paymentSplit: PosPaymentSplit;
-  grandTotal: number;
-  subtotal: number;
-  totalTax: number;
-  totalDiscount: number;
-  date: string;
-}
-
 interface FieldSaleProps {
   stoklar: Stock[];
   islemler: Transaction[];
@@ -40,7 +27,7 @@ interface FieldSaleProps {
   bankAccounts: BankAccount[];
   presetCari: Cari | null;
   onPresetConsumed: () => void;
-  onCompleteSale: (sale: FieldSaleData) => Promise<boolean>;
+  onCompleteSale: (sale: PosSaleInput) => Promise<boolean>;
   showToast: (text: string | null, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -65,14 +52,27 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
   // Seçili carinin güncel hâli (bakiye başka cihazdan değişmiş olabilir)
   const liveCari = useMemo(() => (cari ? cariler.find(c => c.id === cari.id) || cari : null), [cari, cariler]);
 
-  const lastPrices = useMemo(() => lastCustomerSalePrices(islemler, cari?.id, 'TRY'), [islemler, cari?.id]);
+  const currency = cari?.currency || 'TRY';
+  const symbol = POS_CURRENCY_SYMBOL[currency];
+  const [rateInput, setRateInput] = useState('');
+  const lastPrices = useMemo(() => lastCustomerSalePrices(islemler, cari?.id, currency), [islemler, cari?.id, currency]);
 
   const selectCari = React.useCallback((nextCari: Cari | null) => {
     setCari(nextCari);
     if (nextCari?.id === cari?.id) return;
-    const prices = lastCustomerSalePrices(islemler, nextCari?.id, 'TRY');
-    setCart(items => repricePosCart(items, stoklar, prices));
-  }, [cari?.id, islemler, stoklar]);
+    const nextCurrency = nextCari?.currency || 'TRY';
+    const currencyChanged = nextCurrency !== currency;
+    const rate = currencyChanged ? '' : rateInput;
+    const prices = lastCustomerSalePrices(islemler, nextCari?.id, nextCurrency);
+    setRateInput(rate);
+    if (currencyChanged) setDownPaymentText('');
+    setCart(items => repricePosCart(items, stoklar, prices, nextCurrency, rate, currencyChanged));
+  }, [cari?.id, currency, rateInput, islemler, stoklar]);
+
+  const updateRate = (value: string) => {
+    setRateInput(value);
+    setCart(items => repricePosCart(items, stoklar, lastPrices, currency, value));
+  };
 
   // Cari ekranından "Satış Yap" ile gelindiyse cariyi seç
   React.useEffect(() => {
@@ -92,7 +92,8 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
   }, [stoklar, query]);
 
   const summary = calculateCartSummary(cart, 0, 'percent', 0);
-  const cardAccount = bankAccounts.find(a => a.type === 'pos') || bankAccounts.find(a => a.type === 'banka');
+  const cardAccount = bankAccounts.find(a => a.type === 'pos' && a.currency === currency && !a.archived)
+    || bankAccounts.find(a => a.type === 'banka' && a.currency === currency && !a.archived);
 
   const addToCart = (stock: Stock) => {
     try {
@@ -107,7 +108,8 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
             return { ...item, quantity, discountAmount, totalLine };
           });
         }
-        const unitPrice = lastPrices.get(stock.id)?.gross ?? grossSalesPrice(stock);
+        const price = lastPrices.get(stock.id)?.gross ?? posListPrice(stock, currency, rateInput);
+        const unitPrice = price ?? 0;
         const { discountAmount, totalLine } = calculateLineTotal(unitPrice, 1, 0);
         return [...prev, {
           id: `item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -116,6 +118,7 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
           stockName: stock.name,
           unit: stock.unit || 'Adet',
           unitPrice,
+          needsUnitPrice: price === undefined,
           taxRate: 0, // KDV zorunlu değil: saha satışında fiyat etiketteki gibidir
           quantity: 1,
           discountRate: 0,
@@ -162,9 +165,9 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
     if (!Number.isFinite(value) || value < 0) return;
     const unitPrice = Math.round(value * 100) / 100;
     setCart(prev => prev.map(item => {
-      if (item.id !== id || item.unitPrice === unitPrice) return item;
+      if (item.id !== id || (item.unitPrice === unitPrice && !item.needsUnitPrice)) return item;
       const { discountAmount, totalLine } = calculateLineTotal(unitPrice, item.quantity, item.discountRate);
-      return { ...item, unitPrice, priceManuallyEdited: true, discountAmount, totalLine };
+      return { ...item, unitPrice, priceManuallyEdited: true, needsUnitPrice: false, discountAmount, totalLine };
     }));
   };
 
@@ -181,12 +184,16 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
 
   const handleComplete = async () => {
     if (cart.length === 0 || isProcessing) return;
+    if (cart.some(item => item.needsUnitPrice)) {
+      showToast(`Satışı kaydetmeden önce ${currency} birim fiyatlarını veya TL kurunu girin.`, 'error');
+      return;
+    }
     if (payMethod === 'credit' && !liveCari) {
       setIsCariPickerOpen(true);
       return;
     }
     if (payMethod === 'card' && !cardAccount) {
-      showToast('Kartla satış için önce Kasa ekranından bir POS veya banka hesabı tanımlayın.', 'error');
+      showToast(`Kartla satış için Kasa ekranından ${currency} POS veya banka hesabı tanımlayın.`, 'error');
       return;
     }
     const total = summary.grandTotal;
@@ -206,8 +213,9 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
     try {
       const receiptNo = generateReceiptNo();
       const cariName = liveCari ? liveCari.name : 'Perakende Müşteri';
-      const saleData: FieldSaleData = {
+      const saleData: PosSaleInput = {
         receiptNo,
+        currency,
         cariId: liveCari?.id,
         cariName,
         items: cart,
@@ -231,6 +239,7 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
         setLastSale({ receiptNo, total, cariName, receipt, invoice: invoiceSourceFromSummary(summaryForDocs, cariler) });
         setCart([]);
         setCari(null);
+        setRateInput('');
         setPayMethod('cash');
         setDownPaymentText('');
       }
@@ -244,6 +253,14 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
 
   return (
     <div className="space-y-4">
+      {currency !== 'TRY' && (
+        <label className="block px-2 text-xs font-bold text-white">
+          1 {currency} kaç TL?
+          <input type="text" inputMode="decimal" value={rateInput} onChange={event => updateRate(event.target.value)}
+            className="ml-2 w-24 rounded border border-white/20 bg-slate-900 px-2 py-1" placeholder="Örn. 40" />
+          <span className="mt-1 block font-normal">Kur liste fiyatını çevirir. Birim fiyatı doğrudan {currency} olarak da girebilirsin.</span>
+        </label>
+      )}
       <SearchBox value={query} onChange={setQuery} placeholder="Ürün adı, kod veya barkod..." onScan={() => setIsScannerOpen(true)} />
 
       {query && (
@@ -270,7 +287,7 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
         <Card className="!border-emerald-500/30 !bg-emerald-500/10 flex items-center gap-3">
           <CheckCircle2 size={28} className="text-emerald-400 shrink-0" />
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-bold text-white">Satış tamamlandı — {formatMoney(lastSale.total)}</div>
+            <div className="text-sm font-bold text-white">Satış tamamlandı — {formatMoney(lastSale.total, lastSale.receipt.currency)}</div>
             <div className="sale-done-meta mt-1 space-y-0.5 text-xs">
               <div className="text-white/80 font-semibold truncate">{lastSale.cariName}</div>
               <div className="text-white/70 tabular-nums break-words">Fiş No: <span className="font-semibold text-white/80">{lastSale.receiptNo}</span></div>
@@ -308,11 +325,11 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
                       {/* Birim fiyat bu satış için değiştirilebilir. */}
                       <div className="mt-1 flex items-center gap-1.5 text-[12px] text-slate-400">
                         <label className="price-edit flex items-center gap-1 rounded-lg border border-white/10 bg-black/20 pl-2 pr-1 focus-within:border-[color:var(--accent-400,#38bdf8)]">
-                          <span className="text-slate-400">₺</span>
+                          <span className="text-slate-400">{symbol}</span>
                           <QuantityInput
                             value={item.unitPrice}
                             onCommit={(v) => setUnitPrice(item.id, v)}
-                            allowZero
+                            allowZero={!item.needsUnitPrice}
                             formatDisplay={(v) => formatNumber(v, 2)}
                             label={`${item.stockName} birim fiyatı`}
                             title="Birim fiyatı değiştirmek için dokunun"
@@ -321,7 +338,8 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
                         </label>
                         <span>/ {item.unit}</span>
                       </div>
-                      {stock && Math.abs(grossSalesPrice(stock) - item.unitPrice) > 0.004 && (
+                      {item.needsUnitPrice && <p className="text-xs text-amber-400">Birim fiyat veya TL kuru girin.</p>}
+                      {currency === 'TRY' && stock && Math.abs(grossSalesPrice(stock) - item.unitPrice) > 0.004 && (
                         <button
                           type="button"
                           onClick={() => setUnitPrice(item.id, grossSalesPrice(stock))}
@@ -332,7 +350,7 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
                       )}
                       {overStock && <div className="text-[11px] text-amber-400">Stokta {formatQuantity(stock!.quantity)} {item.unit} var</div>}
                     </div>
-                    <span className="text-sm font-bold text-white tabular-nums shrink-0">{formatMoney(item.totalLine)}</span>
+                    <span className="text-sm font-bold text-white tabular-nums shrink-0">{formatMoney(item.totalLine, currency)}</span>
                   </div>
                   <div className="flex items-center justify-between mt-2">
                     <div className="flex items-center gap-1 rounded-xl bg-black/30 border border-white/10">
@@ -428,10 +446,10 @@ export const FieldSale: React.FC<FieldSaleProps> = ({ stoklar, islemler, cariler
 
           <div className="flex items-end justify-between px-1">
             <span className="text-sm text-slate-400">Toplam</span>
-            <span className="text-3xl font-black text-white tabular-nums">{formatMoney(summary.grandTotal)}</span>
+            <span className="text-3xl font-black text-white tabular-nums">{formatMoney(summary.grandTotal, currency)}</span>
           </div>
           <PrimaryButton type="button" onClick={handleComplete} disabled={isProcessing}>
-            {isProcessing ? 'Kaydediliyor...' : `Satışı Tamamla • ${formatMoney(summary.grandTotal)}`}
+            {isProcessing ? 'Kaydediliyor...' : `Satışı Tamamla • ${formatMoney(summary.grandTotal, currency)}`}
           </PrimaryButton>
         </div>
       )}

@@ -1,4 +1,6 @@
-import { Stock, Cari } from '../types';
+import type { Transaction } from '../types';
+
+export type PosCurrency = NonNullable<Transaction['currency']>;
 
 export interface PosCartItem {
   id: string; // Benzersiz sepet satır ID'si
@@ -8,6 +10,7 @@ export interface PosCartItem {
   unit: string;
   unitPrice: number; // Birim Satış Fiyatı (KDV Dahil)
   priceManuallyEdited?: boolean;
+  needsUnitPrice?: boolean;
   taxRate: number; // KDV Oranı (%)
   quantity: number; // Miktar
   discountRate: number; // Satır İskonto Yüzdesi (%)
@@ -34,12 +37,15 @@ export interface PosParkedSale {
   items: PosCartItem[];
   note?: string;
   totalAmount: number;
+  currency?: PosCurrency;
+  rateInput?: string;
 }
 
 export interface PosSaleSummary {
   receiptNo: string;
   date: string;
   time: string;
+  currency: PosCurrency;
   items: PosCartItem[];
   paymentSplit: PosPaymentSplit;
   cariId?: string;
@@ -52,3 +58,5 @@ export interface PosSaleSummary {
   /** Açık hesaba (veresiye) yazılan kısım ve carinin satış öncesi / sonrası bakiyesi */
   credit?: { amount: number; balanceBefore: number; balanceAfter: number };
 }
+
+export type PosSaleInput = Omit<PosSaleSummary, 'time' | 'credit'>;

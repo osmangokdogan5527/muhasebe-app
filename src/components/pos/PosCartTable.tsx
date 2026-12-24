@@ -1,10 +1,12 @@
 import React from 'react';
-import { PosCartItem } from '../../types/pos';
+import { PosCartItem, PosCurrency } from '../../types/pos';
 import { Trash2, Plus, Minus } from 'lucide-react';
+import { POS_CURRENCY_SYMBOL } from '../../utils/posUtils';
 import { QuantityInput } from '../common/QuantityInput';
 
 interface PosCartTableProps {
   items: PosCartItem[];
+  currency: PosCurrency;
   onUpdateQuantity: (id: string, delta: number) => void;
   onSetQuantity: (id: string, qty: number) => void;
   onUpdateDiscount: (id: string, discountRate: number) => void;
@@ -15,6 +17,7 @@ interface PosCartTableProps {
 
 export const PosCartTable: React.FC<PosCartTableProps> = ({
   items,
+  currency,
   onUpdateQuantity,
   onSetQuantity,
   onUpdateDiscount,
@@ -29,7 +32,7 @@ export const PosCartTable: React.FC<PosCartTableProps> = ({
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-teal-400 animate-pulse" style={{ backgroundColor: '#2dd4bf' }}></span>
           <h4 className="text-xs font-black uppercase tracking-wider text-white" style={{ color: '#ffffff' }}>
-            SEPETTEKİ ÜRÜNLER <span className="text-teal-400 font-mono font-black" style={{ color: '#2dd4bf' }}>({items.reduce((acc, i) => acc + i.quantity, 0)})</span>
+            SEPETTEKİ ÜRÜNLER · {currency} <span className="text-teal-400 font-mono font-black" style={{ color: '#2dd4bf' }}>({items.reduce((acc, i) => acc + i.quantity, 0)})</span>
           </h4>
         </div>
         {items.length > 0 && (
@@ -92,15 +95,18 @@ export const PosCartTable: React.FC<PosCartTableProps> = ({
                     Birim Fiyat
                   </span>
                   <div className="flex items-center bg-slate-950 px-2.5 py-1.5 rounded-xl border border-slate-700 focus-within:border-teal-400 transition-colors">
-                    <span className="text-xs font-black text-teal-400 font-mono mr-1" style={{ color: '#2dd4bf' }}>₺</span>
+                    <span className="text-xs font-black text-teal-400 font-mono mr-1" style={{ color: '#2dd4bf' }}>{POS_CURRENCY_SYMBOL[currency]}</span>
                     <input
                       type="number"
                       step="0.01"
                       min="0"
-                      value={item.unitPrice}
-                      onChange={(e) =>
-                        onUpdateUnitPrice(item.id, Math.max(0, Number(e.target.value) || 0))
-                      }
+                      value={item.needsUnitPrice ? '' : item.unitPrice}
+                      placeholder={item.needsUnitPrice ? 'Fiyat gir' : undefined}
+                      onChange={event => {
+                        if (event.target.value !== '' && Number.isFinite(event.target.valueAsNumber)) {
+                          onUpdateUnitPrice(item.id, Math.max(0, event.target.valueAsNumber));
+                        }
+                      }}
                       className="pos-number-input w-20 text-xs font-black font-mono text-white"
                       title="Birim Fiyat"
                       style={{ color: '#ffffff' }}
@@ -146,7 +152,7 @@ export const PosCartTable: React.FC<PosCartTableProps> = ({
                     Tutar
                   </span>
                   <span className="text-sm font-black text-teal-300 font-mono tracking-tight" style={{ color: '#2dd4bf' }}>
-                    ₺{item.totalLine.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {POS_CURRENCY_SYMBOL[currency]}{item.totalLine.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
               </div>

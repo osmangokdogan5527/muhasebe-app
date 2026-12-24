@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { PosPaymentSplit } from '../../types/pos';
+import { PosCurrency, PosPaymentSplit } from '../../types/pos';
 import { BankAccount, Cari } from '../../types';
 import { DollarSign, CreditCard, User, AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { logError } from '../../utils/errorLogger';
 import { alertDialog } from '../../utils/dialogs';
+import { POS_CURRENCY_SYMBOL } from '../../utils/posUtils';
 import { selectableAccounts } from '../../utils/cashAccounts';
 
 interface PosSplitPaymentModalProps {
   isOpen: boolean;
   onClose: () => void;
   grandTotal: number;
+  currency: PosCurrency;
   bankAccounts: BankAccount[];
   selectedCari: Cari | null;
   onConfirmPayment: (split: PosPaymentSplit) => void;
@@ -19,11 +21,12 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
   isOpen,
   onClose,
   grandTotal,
+  currency,
   bankAccounts,
   selectedCari,
   onConfirmPayment,
 }) => {
-  if (!isOpen) return null;
+  const symbol = POS_CURRENCY_SYMBOL[currency];
 
   const [cashAmount, setCashAmount] = useState<number>(0);
   const [cashReceived, setCashReceived] = useState<number>(0);
@@ -33,7 +36,7 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
 
   // POS Hesaplarını filtrele
   // Varsayılan POS önce, arşivdekiler hariç
-  const posAccounts = [...selectableAccounts(bankAccounts, 'pos'), ...selectableAccounts(bankAccounts, 'banka')];
+  const posAccounts = [...selectableAccounts(bankAccounts, 'pos'), ...selectableAccounts(bankAccounts, 'banka')].filter(account => (account.currency || 'TRY') === currency);
 
   useEffect(() => {
     try {
@@ -42,13 +45,11 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
       setCashReceived(grandTotal);
       setPosAmount(0);
       setOpenAccountAmount(0);
-      if (posAccounts.length > 0) {
-        setPosAccountId(posAccounts[0].id);
-      }
+      setPosAccountId(posAccounts[0]?.id || '');
     } catch (err: any) {
       logError(err, 'PosSplitPaymentModal:useEffect');
     }
-  }, [grandTotal, isOpen]);
+  }, [grandTotal, isOpen, currency]);
 
   // Toplam ödenen tutar
   const totalAllocated = Number((cashAmount + posAmount + openAccountAmount).toFixed(2));
@@ -78,12 +79,12 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
   const handleConfirm = () => {
     try {
       if (remainingToAllocate > 0.01) {
-        alertDialog(`Lütfen kalan ₺${remainingToAllocate.toFixed(2)} tutarı ödeme türlerine tam olarak dağıtın.`);
+        alertDialog(`Lütfen kalan ${symbol}${remainingToAllocate.toFixed(2)} tutarı ödeme türlerine tam olarak dağıtın.`);
         return;
       }
 
       if (remainingToAllocate < -0.01) {
-        alertDialog(`Dağıtılan tutar satış toplamını ₺${Math.abs(remainingToAllocate).toFixed(2)} aşıyor. Fazla nakit için "Alınan Nakit" alanını kullanın; para üstü otomatik hesaplanır.`);
+        alertDialog(`Dağıtılan tutar satış toplamını ${symbol}${Math.abs(remainingToAllocate).toFixed(2)} aşıyor. Fazla nakit için "Alınan Nakit" alanını kullanın; para üstü otomatik hesaplanır.`);
         return;
       }
 
@@ -104,6 +105,8 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
       logError(err, 'PosSplitPaymentModal:handleConfirm');
     }
   };
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in">
@@ -135,7 +138,7 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
                 Ödenecek Toplam
               </span>
               <span className="text-xl font-black text-white font-mono block mt-1">
-                ₺{grandTotal.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                {symbol}{grandTotal.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
               </span>
             </div>
             <div>
@@ -143,7 +146,7 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
                 Dağıtılan Ödeme
               </span>
               <span className="text-xl font-black text-teal-300 font-mono block mt-1">
-                ₺{totalAllocated.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                {symbol}{totalAllocated.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
               </span>
             </div>
             <div>
@@ -157,7 +160,7 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
                     : 'text-amber-300 animate-pulse'
                 }`}
               >
-                ₺{remainingToAllocate.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                {symbol}{remainingToAllocate.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
@@ -176,14 +179,14 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
                     onClick={() => fillRemainingTo('cash')}
                     className="text-[11px] font-bold text-teal-300 hover:text-white underline cursor-pointer"
                   >
-                    Kalanı Nakit Kapat (+₺{remainingToAllocate.toFixed(2)})
+                    Kalanı Nakit Kapat (+{symbol}{remainingToAllocate.toFixed(2)})
                   </button>
                 )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <span className="text-[11px] text-slate-200 font-bold block mb-1">Nakit Tutar (₺)</span>
+                  <span className="text-[11px] text-slate-200 font-bold block mb-1">Nakit Tutar ({symbol})</span>
                   <input
                     type="number"
                     step="0.01"
@@ -214,7 +217,7 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
                 <div className="p-2.5 bg-teal-500/20 border border-teal-400/50 rounded-lg flex items-center justify-between text-xs font-black text-teal-200">
                   <span>Müşteriye Verilecek Para Üstü:</span>
                   <span className="text-sm font-mono text-teal-200">
-                    ₺{changeGiven.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                    {symbol}{changeGiven.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
               )}
@@ -232,14 +235,14 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
                     onClick={() => fillRemainingTo('pos')}
                     className="text-[11px] font-bold text-blue-300 hover:text-white underline cursor-pointer"
                   >
-                    Kalanı POS ile Kapat (+₺{remainingToAllocate.toFixed(2)})
+                    Kalanı POS ile Kapat (+{symbol}{remainingToAllocate.toFixed(2)})
                   </button>
                 )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <span className="text-[11px] text-slate-200 font-bold block mb-1">POS Tutarı (₺)</span>
+                  <span className="text-[11px] text-slate-200 font-bold block mb-1">POS Tutarı ({symbol})</span>
                   <input
                     type="number"
                     step="0.01"
@@ -286,7 +289,7 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
                     onClick={() => fillRemainingTo('openAccount')}
                     className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer transition-all"
                   >
-                    Kalanı veresiyeye yaz (+₺{remainingToAllocate.toLocaleString('tr-TR', { minimumFractionDigits: 2 })})
+                    Kalanı veresiyeye yaz (+{symbol}{remainingToAllocate.toLocaleString('tr-TR', { minimumFractionDigits: 2 })})
                   </button>
                 )
               ) : (
@@ -297,7 +300,7 @@ export const PosSplitPaymentModal: React.FC<PosSplitPaymentModalProps> = ({
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-[11px] text-slate-200 font-bold">Veresiye Tutar (₺)</span>
+                  <span className="text-[11px] text-slate-200 font-bold">Veresiye Tutar ({symbol})</span>
                   <span className="text-[11px] text-slate-200 font-medium">
                     Müşteri:{' '}
                     <strong className="text-white font-black">
