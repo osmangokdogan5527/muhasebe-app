@@ -443,13 +443,14 @@ export const StormLogo = ({
   );
 };
 
-export const APP_VERSION = '2.5.6';
+export const APP_VERSION = '2.5.7';
 
 export const CHANGELOG = {
   version: APP_VERSION,
   features: [
-    "iPhone ve Android ana ekranındaki lacivert Pusula simgesi ortalandı.",
-    "Android’de yuvarlak ve köşeleri yumuşatılmış simgeler için kenar boşluğu düzenlendi.",
+    "Hızlı Satış, seçili müşterinin para birimini kullanır. Sepet, ödeme ve fiş aynı para biriminde gösterilir.",
+    "Dövizli fiyat elle girilebilir veya TL liste fiyatı girilen kurla çevrilebilir. Ürün kartındaki liste fiyatı değişmez.",
+    "Dövizli veresiye müşteri hesabına kendi para biriminde yazılır. Nakit ve kart tahsilatları için aynı para biriminde kasa, POS veya banka hesabı kullanılır.",
   ],
   fixes: []
 };
@@ -691,7 +692,11 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
-  { version: "2.5.6", date: "17.12.2026", changes: CHANGELOG.features },
+  { version: "2.5.7", date: "24.12.2026", changes: CHANGELOG.features },
+  { version: "2.5.6", date: "17.12.2026", changes: [
+    "iPhone ve Android ana ekranındaki lacivert Pusula simgesi ortalandı.",
+    "Android’de yuvarlak ve köşeleri yumuşatılmış simgeler için kenar boşluğu düzenlendi.",
+  ] },
   { version: "2.5.5", date: "16.12.2026", changes: [
     "Cari ekstrede Düzelt’in yanındaki Sil düğmesi, işlem kaldırılmadan önce iki kez onay ister.",
     "Normal Satış ve Hızlı Satış, aynı müşterinin aynı ürün için son satış fiyatını getirir. Ürün kartındaki liste fiyatı değişmez.",
