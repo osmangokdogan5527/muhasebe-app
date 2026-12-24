@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Stock, Cari, BankAccount, Transaction } from '../../types';
-import { PosCartItem, PosPaymentSplit, PosParkedSale, PosSaleSummary } from '../../types/pos';
+import { PosCartItem, PosPaymentSplit, PosParkedSale, PosSaleInput, PosSaleSummary } from '../../types/pos';
 import { PosProductCatalog } from './PosProductCatalog';
 import { PosCartTable } from './PosCartTable';
 import { PosSplitPaymentModal } from './PosSplitPaymentModal';
 import { ReceiptPdfModal, ReceiptInvoiceSource, invoiceSourceFromSummary } from '../pdf/ReceiptPdfModal';
 import { receiptDataFromPosSummary } from '../../pdf/posReceiptPdf';
 import { PosParkedSalesModal } from './PosParkedSalesModal';
-import { findStockByBarcodeOrSearch, calculateLineTotal, calculateCartSummary, generateReceiptNo, repricePosCart } from '../../utils/posUtils';
+import { findStockByBarcodeOrSearch, calculateLineTotal, calculateCartSummary, generateReceiptNo, repricePosCart, posListPrice, POS_CURRENCY_SYMBOL } from '../../utils/posUtils';
 import { ShoppingCart, Zap, DollarSign, CreditCard, User, Clock, CheckCircle2, RotateCcw, Search, Plus, Sparkles, HelpCircle, Percent, BookOpen, UserPlus, Eye, EyeOff } from 'lucide-react';
 import { QuickCariModal } from '../common/QuickCariModal';
 import { checkCreditLimit, confirmCreditLimit } from '../../utils/creditLimit';
@@ -15,26 +15,15 @@ import { logError } from '../../utils/errorLogger';
 import { formatDateISO } from '../../utils/dateUtils';
 import { APP_VERSION } from '../../constants';
 import { confirmDialog, alertDialog } from '../../utils/dialogs';
-import { grossSalesPrice, lastCustomerSalePrices } from '../../utils/stockPricing';
-import { primaryAccountId } from '../../utils/cashAccounts';
+import { lastCustomerSalePrices } from '../../utils/stockPricing';
+import { primaryAccountId, selectableAccounts } from '../../utils/cashAccounts';
 
 interface PosViewProps {
   stocks: Stock[];
   islemler: Transaction[];
   cariler: Cari[];
   bankAccounts: BankAccount[];
-  onCompletePosSale: (saleData: {
-    receiptNo: string;
-    cariId?: string;
-    cariName: string;
-    items: PosCartItem[];
-    paymentSplit: PosPaymentSplit;
-    grandTotal: number;
-    subtotal: number;
-    totalTax: number;
-    totalDiscount: number;
-    date: string;
-  }) => Promise<boolean>;
+  onCompletePosSale: (saleData: PosSaleInput) => Promise<boolean>;
 }
 
 export const PosView: React.FC<PosViewProps> = ({
@@ -60,13 +49,26 @@ export const PosView: React.FC<PosViewProps> = ({
   // Seçili carinin güncel hâli (bakiye satış sırasında başka cihazdan değişmiş olabilir)
   const liveCari = useMemo(() => (selectedCari ? cariler.find((c) => c.id === selectedCari.id) || selectedCari : null), [selectedCari, cariler]);
 
-  const lastPrices = useMemo(() => lastCustomerSalePrices(islemler, selectedCari?.id, 'TRY'), [islemler, selectedCari?.id]);
+  const currency = selectedCari?.currency || 'TRY';
+  const symbol = POS_CURRENCY_SYMBOL[currency];
+  const [rateInput, setRateInput] = useState('');
+  const lastPrices = useMemo(() => lastCustomerSalePrices(islemler, selectedCari?.id, currency), [islemler, selectedCari?.id, currency]);
 
   const selectCari = (nextCari: Cari | null) => {
     setSelectedCari(nextCari);
     if (nextCari?.id === selectedCari?.id) return;
-    const prices = lastCustomerSalePrices(islemler, nextCari?.id, 'TRY');
-    setCartItems(items => repricePosCart(items, stocks, prices));
+    const nextCurrency = nextCari?.currency || 'TRY';
+    const currencyChanged = nextCurrency !== currency;
+    const rate = currencyChanged ? '' : rateInput;
+    const prices = lastCustomerSalePrices(islemler, nextCari?.id, nextCurrency);
+    setRateInput(rate);
+    if (currencyChanged) setDiscountVal('');
+    setCartItems(items => repricePosCart(items, stocks, prices, nextCurrency, rate, currencyChanged));
+  };
+
+  const updateRate = (value: string) => {
+    setRateInput(value);
+    setCartItems(items => repricePosCart(items, stocks, lastPrices, currency, value));
   };
 
   // ÜRÜN ARAMA & BARKOD
@@ -141,7 +143,8 @@ export const PosView: React.FC<PosViewProps> = ({
           };
           return updated;
         } else {
-          const unitPrice = lastPrices.get(stock.id)?.gross ?? grossSalesPrice(stock);
+          const price = lastPrices.get(stock.id)?.gross ?? posListPrice(stock, currency, rateInput);
+          const unitPrice = price ?? 0;
           const { discountAmount, totalLine } = calculateLineTotal(unitPrice, 1, 0);
           const newItem: PosCartItem = {
             id: 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
@@ -151,6 +154,7 @@ export const PosView: React.FC<PosViewProps> = ({
             unit: stock.unit || 'Adet',
             unitPrice,
             priceManuallyEdited: false,
+            needsUnitPrice: price === undefined,
             taxRate: (stock.taxRate !== undefined && stock.taxRate !== null) ? stock.taxRate : 0,
             quantity: 1,
             discountRate: 0,
@@ -166,7 +170,7 @@ export const PosView: React.FC<PosViewProps> = ({
     } catch (err: any) {
       logError(err, 'PosView:handleAddToCart');
     }
-  }, [lastPrices]);
+  }, [lastPrices, currency, rateInput]);
 
   // Klavye kısayolları her zaman güncel sepet, KDV oranı, iskonto ve müşteriyle çalışsın diye
   // işleyiciler her çizimde bu ref'e yazılır (dinleyici yalnızca bir kez bağlanır)
@@ -311,7 +315,7 @@ export const PosView: React.FC<PosViewProps> = ({
               item.quantity,
               item.discountRate
             );
-            return { ...item, unitPrice: price, priceManuallyEdited: true, discountAmount, totalLine };
+            return { ...item, unitPrice: price, priceManuallyEdited: true, needsUnitPrice: false, discountAmount, totalLine };
           }
           return item;
         })
@@ -353,6 +357,7 @@ export const PosView: React.FC<PosViewProps> = ({
     if (await confirmDialog('Sepetteki tüm ürünler silinecek. Onaylıyor musunuz?')) {
       setCartItems([]);
       setSelectedCari(null);
+      setRateInput('');
       setDiscountVal('');
     }
   };
@@ -377,7 +382,9 @@ export const PosView: React.FC<PosViewProps> = ({
     if (cartItems.length === 0 || isProcessing) return;
 
     // Kartlı satış varsayılan POS hesabına yazılır (★; yoksa merkez POS)
-    const posAccountId = primaryAccountId(bankAccounts, 'pos');
+    const posAccountId = currency === 'TRY'
+      ? primaryAccountId(bankAccounts.filter(account => account.currency === 'TRY'), 'pos')
+      : [...selectableAccounts(bankAccounts, 'pos'), ...selectableAccounts(bankAccounts, 'banka')].find(account => account.currency === currency)?.id;
 
     const split: PosPaymentSplit = {
       cashAmount: 0,
@@ -424,6 +431,8 @@ export const PosView: React.FC<PosViewProps> = ({
         customerName: selectedCari ? selectedCari.name : 'Perakende Müşteri',
         cariId: selectedCari?.id,
         items: [...cartItems],
+        currency,
+        rateInput,
         note: saleNote.trim() || undefined,
         totalAmount: summary.grandTotal,
       };
@@ -431,6 +440,8 @@ export const PosView: React.FC<PosViewProps> = ({
       setParkedSales((prev) => [newParked, ...prev]);
       setCartItems([]);
       setSelectedCari(null);
+      setRateInput('');
+      setDiscountVal('');
       setSaleNote('');
       alertDialog('Satış başarıyla askıya alındı.');
     } catch (err: any) {
@@ -448,14 +459,22 @@ export const PosView: React.FC<PosViewProps> = ({
   // ASKIDAKİ SATIŞI GERİ YÜKLE
   const handleRestoreParkedSale = (parked: PosParkedSale) => {
     try {
-      setCartItems(parked.items.map(item => ({ ...item, priceManuallyEdited: item.priceManuallyEdited ?? true })));
-      setSaleNote(parked.note || '');
-      if (parked.cariId) {
-        const foundCari = cariler.find((c) => c.id === parked.cariId);
-        setSelectedCari(foundCari || null);
-      } else {
-        setSelectedCari(null);
+      const foundCari = cariler.find(c => c.id === parked.cariId) || null;
+      if (parked.cariId && !foundCari) {
+        void alertDialog('Askıdaki satışın müşterisi bulunamadı.');
+        return;
       }
+      const nextCurrency = foundCari?.currency || 'TRY';
+      const currencyChanged = (parked.currency || 'TRY') !== nextCurrency;
+      const rate = currencyChanged ? '' : parked.rateInput || '';
+      const items = parked.items.map(item => ({ ...item, priceManuallyEdited: item.priceManuallyEdited ?? true }));
+      setCartItems(currencyChanged
+        ? repricePosCart(items, stocks, lastCustomerSalePrices(islemler, foundCari?.id, nextCurrency), nextCurrency, rate, true)
+        : items);
+      setRateInput(rate);
+      setDiscountVal('');
+      setSaleNote(parked.note || '');
+      setSelectedCari(foundCari);
       setParkedSales((prev) => prev.filter((p) => p.id !== parked.id));
       setIsParkedModalOpen(false);
     } catch (err: any) {
@@ -466,6 +485,10 @@ export const PosView: React.FC<PosViewProps> = ({
   // SATIŞI GERÇEKLEŞTİR
   const executeSale = async (paymentSplit: PosPaymentSplit) => {
     try {
+      if (cartItems.some(item => item.needsUnitPrice)) {
+        await alertDialog(`Satışı kaydetmeden önce ${currency} birim fiyatlarını veya TL kurunu girin.`);
+        return;
+      }
       const openAmount = Number(paymentSplit.openAccountAmount) || 0;
       if (openAmount > 0.004) {
         if (!liveCari) {
@@ -490,6 +513,7 @@ export const PosView: React.FC<PosViewProps> = ({
 
       const success = await onCompletePosSale({
         receiptNo,
+        currency,
         cariId: selectedCari?.id,
         cariName,
         items: saleItems,
@@ -506,6 +530,7 @@ export const PosView: React.FC<PosViewProps> = ({
         // Fiş Özetini Hazırla ve Fiş Modalını Aç
         const saleSummary: PosSaleSummary = {
           receiptNo,
+          currency,
           date,
           time,
           items: saleItems,
@@ -532,6 +557,7 @@ export const PosView: React.FC<PosViewProps> = ({
         // Sepeti Sıfırla
         setCartItems([]);
         setSelectedCari(null);
+        setRateInput('');
         setSaleNote('');
         setDiscountVal('');
         setIsSplitModalOpen(false);
@@ -659,7 +685,7 @@ export const PosView: React.FC<PosViewProps> = ({
                       }`}
                       style={discountMode === 'amount' ? { backgroundColor: '#f59e0b', color: '#020617', fontWeight: 900 } : {}}
                     >
-                      ₺ İskonto
+                      {symbol} İskonto
                     </button>
                     <button
                       type="button"
@@ -686,14 +712,14 @@ export const PosView: React.FC<PosViewProps> = ({
                       discountMode === 'percent'
                         ? 'İskonto % Oranı Giriniz...'
                         : discountMode === 'amount'
-                        ? 'İskonto Tutarı ₺ Giriniz...'
-                        : 'Alınacak Net Tutar ₺ Giriniz...'
+                        ? `İskonto tutarı (${currency})`
+                        : `Alınacak net tutar (${currency})`
                     }
                     className="w-full pl-3 pr-8 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 font-bold focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
                     style={{ backgroundColor: '#0f172a', color: '#ffffff' }}
                   />
                   <span className="absolute right-2.5 text-xs font-black font-mono text-amber-400" style={{ color: '#fbbf24' }}>
-                    {discountMode === 'percent' ? '%' : '₺'}
+                    {discountMode === 'percent' ? '%' : symbol}
                   </span>
                 </div>
               </div>
@@ -706,27 +732,27 @@ export const PosView: React.FC<PosViewProps> = ({
               <div className="space-y-1 text-xs font-mono">
                 <div className="flex justify-between text-slate-300 font-bold">
                   <span>Ara Toplam:</span>
-                  <span className="text-white" style={{ color: '#ffffff' }}>₺{summary.rawTotal.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span className="text-white" style={{ color: '#ffffff' }}>{symbol}{summary.rawTotal.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
 
                 {summary.totalDiscount > 0 && (
                   <div className="flex justify-between text-amber-300 font-bold" style={{ color: '#fcd34d' }}>
                     <span>Toplam İskonto:</span>
-                    <span>-₺{summary.totalDiscount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span>-{symbol}{summary.totalDiscount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                 )}
 
                 {globalTaxRate > 0 && (
                   <div className="flex justify-between text-slate-300 font-bold">
                     <span>KDV Matrahı (%{globalTaxRate}):</span>
-                    <span className="text-white" style={{ color: '#ffffff' }}>₺{summary.taxBase.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span className="text-white" style={{ color: '#ffffff' }}>{symbol}{summary.taxBase.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                 )}
 
                 {globalTaxRate > 0 && (
                   <div className="flex justify-between text-slate-400 font-bold">
                     <span>KDV Tutarı (%{globalTaxRate}):</span>
-                    <span className="text-slate-200">₺{summary.totalTax.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span className="text-slate-200">{symbol}{summary.totalTax.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                 )}
               </div>
@@ -737,7 +763,7 @@ export const PosView: React.FC<PosViewProps> = ({
                   GENEL TOPLAM (TUTAR)
                 </span>
                 <span className="text-teal-300 font-black text-3xl font-mono tracking-tight" style={{ color: '#2dd4bf' }}>
-                  ₺{summary.grandTotal.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {symbol}{summary.grandTotal.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
 
               </div>
@@ -940,9 +966,18 @@ export const PosView: React.FC<PosViewProps> = ({
             </div>
           </div>
 
+          {currency !== 'TRY' && (
+            <label className="block p-3 text-xs font-bold">
+              1 {currency} kaç TL?
+              <input type="text" inputMode="decimal" value={rateInput} onChange={event => updateRate(event.target.value)}
+                className="ml-2 w-24 rounded border border-slate-500 px-2 py-1 text-slate-900" placeholder="Örn. 40" />
+              <span className="mt-1 block font-normal">Kur liste fiyatını çevirir. Birim fiyatı doğrudan {currency} olarak da girebilirsin.</span>
+            </label>
+          )}
           {/* 2. SEPET TABLOSU (SAĞ PANELİ TAM KAPLAR VE RAHATÇA UZAR) */}
           <PosCartTable
             items={cartItems}
+            currency={currency}
             onUpdateQuantity={handleUpdateQuantity}
             onSetQuantity={handleSetQuantity}
             onUpdateDiscount={handleUpdateDiscount}
@@ -958,6 +993,7 @@ export const PosView: React.FC<PosViewProps> = ({
         isOpen={isSplitModalOpen}
         onClose={() => setIsSplitModalOpen(false)}
         grandTotal={summary.grandTotal}
+        currency={currency}
         bankAccounts={bankAccounts}
         selectedCari={liveCari}
         onConfirmPayment={executeSale}

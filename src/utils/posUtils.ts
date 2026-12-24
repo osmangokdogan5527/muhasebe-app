@@ -1,6 +1,6 @@
 import { grossSalesPrice } from './stockPricing';
 import { Stock } from '../types';
-import { PosCartItem, PosPaymentSplit } from '../types/pos';
+import { PosCartItem, PosCurrency, PosPaymentSplit } from '../types/pos';
 import { logError } from './errorLogger';
 import { formatDateISO } from './dateUtils';
 
@@ -44,18 +44,35 @@ export function calculateLineTotal(unitPrice: number, quantity: number, discount
   return { discountAmount, totalLine };
 }
 
-/** Cari değiştiğinde elle düzenlenmemiş sepet fiyatlarını günceller. */
+export const POS_CURRENCY_SYMBOL: Record<PosCurrency, string> = { TRY: '₺', USD: '$', EUR: '€' };
+
+export function posListPrice(stock: Stock, currency: PosCurrency, rateInput: string): number | undefined {
+  const price = grossSalesPrice(stock);
+  if (currency === 'TRY' || price === 0) return price;
+  const rate = Number(rateInput.trim().replace(',', '.'));
+  if (!Number.isFinite(rate) || rate <= 0) return undefined;
+  const converted = Math.round(price / rate * 100) / 100;
+  return Number.isFinite(converted) ? converted : undefined;
+}
+
+/** Yeni fiyatları uygular, aynı para birimindeki elle girilmiş fiyatları korur. */
 export function repricePosCart(
   items: PosCartItem[],
   stocks: readonly Stock[],
   prices: ReadonlyMap<string, { gross: number }>,
+  currency: PosCurrency,
+  rateInput: string,
+  currencyChanged = false,
 ): PosCartItem[] {
   return items.map(item => {
-    if (item.priceManuallyEdited) return item;
+    if (item.priceManuallyEdited && !currencyChanged) return item;
     const stock = stocks.find(candidate => candidate.id === item.stockId);
-    const unitPrice = prices.get(item.stockId)?.gross ?? (stock ? grossSalesPrice(stock) : item.unitPrice);
-    if (unitPrice === item.unitPrice) return item;
-    return { ...item, unitPrice, ...calculateLineTotal(unitPrice, item.quantity, item.discountRate) };
+    const price = prices.get(item.stockId)?.gross ?? (stock ? posListPrice(stock, currency, rateInput) : undefined);
+    const unitPrice = price ?? 0;
+    return {
+      ...item, unitPrice, needsUnitPrice: price === undefined, priceManuallyEdited: false,
+      ...calculateLineTotal(unitPrice, item.quantity, item.discountRate),
+    };
   });
 }
 

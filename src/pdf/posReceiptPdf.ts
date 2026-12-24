@@ -74,7 +74,7 @@ export function receiptDataFromPosSummary(summary: PosSaleSummary): ReceiptSaleD
     cashReceived: split.cashReceived > split.cashAmount ? split.cashReceived : undefined,
     change: split.changeGiven > 0.004 ? split.changeGiven : undefined,
     note: summary.note,
-    currency: 'TRY',
+    currency: summary.currency,
     credit: summary.credit && summary.credit.amount > 0.004 ? { ...summary.credit } : undefined,
   };
 }

@@ -50,12 +50,12 @@ export function invoiceSourceFromSummary(sale: PosSaleSummary, cariler: Cari[]):
         total: item.totalLine,
       })),
       createdAt: new Date().toISOString(),
-      currency: 'TRY',
+      currency: sale.currency,
     };
     const split = sale.paymentSplit;
     const linkedReceipts: Transaction[] = [
-      ...(split.cashAmount > 0.004 ? [{ id: `${id}-cash`, type: 'collection' as const, cariId: islem.cariId, cariName: islem.cariName, date: islem.date, amount: split.cashAmount, account: 'cash' as const, description: '', createdAt: islem.createdAt, linkedInvoiceId: id }] : []),
-      ...(split.posAmount > 0.004 ? [{ id: `${id}-pos`, type: 'collection' as const, cariId: islem.cariId, cariName: islem.cariName, date: islem.date, amount: split.posAmount, account: 'pos' as const, description: '', createdAt: islem.createdAt, linkedInvoiceId: id }] : []),
+      ...(split.cashAmount > 0.004 ? [{ id: `${id}-cash`, type: 'collection' as const, cariId: islem.cariId, cariName: islem.cariName, date: islem.date, amount: split.cashAmount, account: 'cash' as const, description: '', createdAt: islem.createdAt, currency: sale.currency, linkedInvoiceId: id }] : []),
+      ...(split.posAmount > 0.004 ? [{ id: `${id}-pos`, type: 'collection' as const, cariId: islem.cariId, cariName: islem.cariName, date: islem.date, amount: split.posAmount, account: 'pos' as const, description: '', createdAt: islem.createdAt, currency: sale.currency, linkedInvoiceId: id }] : []),
     ];
     const credit = sale.credit;
     return {

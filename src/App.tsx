@@ -37,13 +37,13 @@ import {
   setPrimaryCashAccounts,
 } from './firebase';
 import { logError } from './utils/errorLogger';
-import { PosCartItem, PosPaymentSplit } from './types/pos';
+import { PosSaleInput } from './types/pos';
 
 import { enableNetwork, disableNetwork } from 'firebase/firestore';
 import { BackupWizardModal } from './components/backup/BackupWizardModal';
 import { useAutoBackup } from './backup/useAutoBackup';
 import { subscribeFirmStatus } from './admin/firmRegistry';
-import { primaryAccountMap } from './utils/cashAccounts';
+import { primaryAccountMap, selectableAccounts } from './utils/cashAccounts';
 import type { AiCredentials } from './ai/aiProviders';
 import { useFirmInfo } from './onboarding/useFirmInfo';
 import { FirmInfoModal } from './onboarding/FirmInfoModal';
@@ -988,19 +988,7 @@ export default function App() {
   }
 
   // POS Hızlı Satış Tamamlama Entegrasyonu
-  const handleCompletePosSale = async (saleData: {
-    receiptNo: string;
-    cariId?: string;
-    cariName: string;
-    items: PosCartItem[];
-    paymentSplit: PosPaymentSplit;
-    grandTotal: number;
-    subtotal: number;
-    totalTax: number;
-    totalDiscount: number;
-    date: string;
-    note?: string;
-  }) => {
+  const handleCompletePosSale = async (saleData: PosSaleInput) => {
     try {
       const items = saleData.items.map((item) => ({
         stockId: item.stockId,
@@ -1015,6 +1003,25 @@ export default function App() {
       // Müşteri seçilmediyse satış sabit "Perakende Müşteri" carisine yazılır (yoksa oluşturulur)
       const cariId = saleData.cariId || await ensureRetailCari();
       const split = saleData.paymentSplit;
+      const currency = saleData.currency;
+      if (saleData.items.some(item => item.needsUnitPrice)) {
+        throw new Error(`Satışı kaydetmeden önce ${currency} birim fiyatlarını veya TL kurunu girin.`);
+      }
+      const cari = cariler.find(entry => entry.id === cariId);
+      if ((saleData.cariId && !cari) || (cari?.currency || 'TRY') !== currency) {
+        throw new Error('Müşteri veya para birimi değişti. Müşteriyi yeniden seçin.');
+      }
+      const cashAccount = selectableAccounts(bankAccounts, 'kasa').find(account => (account.currency || 'TRY') === currency);
+      if (split.cashAmount > 0 && currency !== 'TRY' && !cashAccount) {
+        throw new Error(`Nakit tahsilat için Kasa ekranında ${currency} kasası tanımlayın.`);
+      }
+      const posAccount = bankAccounts.find(account => account.id === split.posAccountId);
+      if (split.posAmount > 0 && (
+        (currency !== 'TRY' && !posAccount)
+        || (posAccount && (posAccount.archived || (posAccount.currency || 'TRY') !== currency || posAccount.type === 'kasa'))
+      )) {
+        throw new Error(`Kart tahsilatı için ${currency} cinsinden etkin bir POS veya banka hesabı seçin.`);
+      }
 
       // 1. Ana Satış Faturası: tahsil edilen tutarlar aşağıdaki bağlı tahsilatlarla kasaya/POS'a girer,
       // fatura kendisi açık hesap olarak kaydedilir; ödenmeyen kısım (veresiye) carinin borcunda kalır.
@@ -1030,7 +1037,7 @@ export default function App() {
         description: saleData.note?.trim() || `POS Hızlı Satış Fişi No: ${saleData.receiptNo}`,
         items,
         createdAt: new Date().toISOString(),
-        currency: 'TRY',
+        currency,
       };
 
       // 2. Bağlı tahsilatlar: nakit ve kart kısmı ayrı kayıtlar olarak doğru hesaba işlenir
@@ -1039,11 +1046,11 @@ export default function App() {
         linkedReceipts.push({
           amount: split.cashAmount,
           account: 'cash',
+          bankAccountId: cashAccount?.id || 'merkez_kasa',
           description: `POS Fişi ${saleData.receiptNo} - Nakit Tahsilat`,
         });
       }
       if ((split.posAmount || 0) > 0) {
-        const posAccount = bankAccounts.find((a) => a.id === split.posAccountId);
         linkedReceipts.push({
           amount: split.posAmount,
           account: posAccount?.type === 'banka' ? 'bank' : 'pos',

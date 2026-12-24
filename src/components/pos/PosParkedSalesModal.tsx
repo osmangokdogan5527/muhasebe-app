@@ -1,3 +1,4 @@
+import { POS_CURRENCY_SYMBOL } from '../../utils/posUtils';
 import React from 'react';
 import { PosParkedSale } from '../../types/pos';
 import { Clock, Play, Trash2, X, ShoppingBag } from 'lucide-react';
@@ -65,7 +66,7 @@ export const PosParkedSalesModal: React.FC<PosParkedSalesModalProps> = ({
                     {sale.items.length} Kalem Ürün ({sale.items.reduce((acc, i) => acc + i.quantity, 0)} Adet)
                   </p>
                   <span className="text-sm font-extrabold text-teal-400 font-mono block">
-                    ₺{sale.totalAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                    {POS_CURRENCY_SYMBOL[sale.currency || 'TRY']}{sale.totalAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
