@@ -1,7 +1,6 @@
 // Storm Ön Muhasebe - Firestore güvenlik kuralları
 // Yönetim Paneli > Firmalar > Kurallar ekranı bu metni kurucu UID'si doldurulmuş olarak verir;
 // Firebase Console > Firestore Database > Kurallar bölümüne oradan kopyalanıp yayınlanır.
-// KURUCU_UID yerine kurucu hesabının kimliği yazılmadıkça kurucu yetkisi hiçbir hesaba açılmaz.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -11,9 +10,9 @@ service cloud.firestore {
     function isValidId(id) { return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
     function isValidShareToken(token) { return token is string && token.size() == 64 && token.matches('^[a-f0-9]{64}$'); }
 
-    // Sistem kurucusu (Storm Yönetim Paneli): firmaları listeler, dondurur, siler
+    // Sistem kurucusu (Storm Yönetim Paneli): firmaları listeler, dondurur, lisans uzatır, siler
     function isFounder() {
-      return isSignedIn() && request.auth.uid == 'KURUCU_UID';
+      return isSignedIn() && request.auth.uid == '7WobLtcifWQ1YVutPPt9RJqBYEG2';
     }
 
     // Firma hesabı: firmaKodu@storm.com
@@ -21,10 +20,39 @@ service cloud.firestore {
       return isValidId(tenantId) && isSignedIn() && request.auth.token.email == (tenantId + '@storm.com');
     }
 
-    // Dondurulmuş ya da silinmiş firma verisine erişemez (kaydı olmayan eski firmalar etkilenmez)
+    function firmLicenseValid(data) {
+      return data.get('status', 'active') == 'active'
+        && (('licenseExpiresAt' in data)
+            ? (data.licenseExpiresAt == null
+                || (data.licenseExpiresAt is timestamp && data.licenseExpiresAt > request.time))
+            : request.time < timestamp.date(2027, 12, 29) - duration.value(3, 'h'));
+    }
+
+    // Dondurulmuş, silinmiş ya da lisans süresi dolmuş firma verisine erişemez (sunucu saati esas alınır)
     function tenantActive(tenantId) {
       let path = /databases/$(database)/documents/firmalar/$(tenantId);
-      return !exists(path) || get(path).data.get('status', 'active') == 'active';
+      return exists(path) && firmLicenseValid(get(path).data);
+    }
+
+    // Yalnızca durumu aktif olan (dondurulmamış/silinmemiş) firma yenileme talebi gönderebilir
+    function firmStatusActive(tenantId) {
+      let path = /databases/$(database)/documents/firmalar/$(tenantId);
+      return exists(path) && get(path).data.get('status', 'active') == 'active';
+    }
+
+    function isValidLicenseRequest(tenantId, data) {
+      return data.keys().hasAll(['firmCode', 'firmName', 'contactName', 'contactInfo', 'message', 'status', 'requestedAt'])
+        && data.keys().hasOnly(['firmCode', 'firmName', 'contactName', 'contactInfo', 'message', 'status', 'requestedAt', 'resolvedAt', 'founderNote'])
+        && data.firmCode == tenantId
+        && data.firmCode is string && data.firmCode.size() >= 1 && data.firmCode.size() <= 60 && data.firmCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.firmName is string && data.firmName.size() >= 1 && data.firmName.size() <= 120
+        && data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 100
+        && data.contactInfo is string && data.contactInfo.size() >= 3 && data.contactInfo.size() <= 120
+        && data.message is string && data.message.size() <= 500
+        && data.status in ['pending', 'approved', 'dismissed']
+        && data.requestedAt is string && data.requestedAt.size() >= 1 && data.requestedAt.size() <= 64
+        && (!('resolvedAt' in data) || data.resolvedAt == null || (data.resolvedAt is string && data.resolvedAt.size() <= 64))
+        && (!('founderNote' in data) || data.founderNote == null || (data.founderNote is string && data.founderNote.size() <= 300));
     }
 
     function isValidPublicStatement(token, data) {
@@ -66,13 +94,45 @@ service cloud.firestore {
       allow read, write: if (isTenant(tenantId) && tenantActive(tenantId)) || isFounder();
     }
 
-    // Firma kayıtları: firma kendi kaydını günceller ama durumunu değiştiremez
+    // Firma kayıtları: firma kendi kaydını okur ve giriş bilgilerini günceller; durum ve lisans süresini değiştiremez
     match /firmalar/{tenantId} {
       allow read: if isFounder() || isTenant(tenantId);
       allow create: if isFounder()
-        || (isTenant(tenantId) && incoming().get('status', 'active') == 'active');
+        || (isTenant(tenantId)
+            && incoming().get('status', 'active') == 'active'
+            && (incoming().licenseExpiresAt is timestamp
+                    && incoming().licenseExpiresAt > request.time
+                    && incoming().licenseExpiresAt <= request.time + duration.value(366, 'd'))
+            && !('licenseHistory' in incoming()) && !('licenseUpdatedAt' in incoming())
+            && !('licenseNote' in incoming()));
       allow update: if isFounder()
-        || (isTenant(tenantId) && incoming().get('status', 'active') == existing().get('status', 'active'));
+        || (isTenant(tenantId)
+            && !incoming().diff(existing()).affectedKeys().hasAny(
+              ['status', 'licenseExpiresAt', 'licenseUpdatedAt', 'licenseNote', 'licenseHistory'])
+            && (!incoming().diff(existing()).affectedKeys().hasAny(['licenseCheckedAt'])
+                || incoming().licenseCheckedAt == request.time));
+      allow delete: if isFounder();
+    }
+
+    // Lisans yenileme talepleri: firma yalnızca kendi talebini oluşturur/okur; kurucu tüm talepleri yönetir
+    match /licenseRequests/{tenantId} {
+      allow list: if isFounder();
+      allow get: if isFounder() || isTenant(tenantId);
+      allow create: if isFounder()
+        || (isTenant(tenantId)
+            && firmStatusActive(tenantId)
+            && isValidLicenseRequest(tenantId, incoming())
+            && incoming().status == 'pending'
+            && !('resolvedAt' in incoming())
+            && !('founderNote' in incoming()));
+      allow update: if isFounder()
+        || (isTenant(tenantId)
+            && existing().status != 'pending'
+            && firmStatusActive(tenantId)
+            && isValidLicenseRequest(tenantId, incoming())
+            && incoming().status == 'pending'
+            && !('resolvedAt' in incoming())
+            && !('founderNote' in incoming()));
       allow delete: if isFounder();
     }
 

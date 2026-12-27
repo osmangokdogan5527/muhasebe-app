@@ -1,9 +1,12 @@
+import rulesTemplate from '../../firestore.rules?raw';
+import { effectiveExpiry, LEGACY_END } from './licensePolicy';
 /**
- * Sistem kurucusu (yazılım sahibi) hesabı ve firma yönetimi.
+ * Sistem kurucusu (yazılım sahibi) hesabı, firma yönetimi ve lisans kontrolü.
  *
  * Kurucu, Firebase'de ayrı bir hesapla (kurucu.panel@storm.com) oturum açar. Bu oturum ayrı bir
  * Firebase uygulama örneğinde tutulur: firmaların oturumunu hiç etkilemez. Firestore kuralları
- * yalnızca bu hesabın kimliğine (UID) firmaları listeleme, dondurma ve silme izni verir.
+ * yalnızca bu hesabın kimliğine (UID) firmaları listeleme, dondurma, lisans uzatma, yenileme
+ * taleplerini yönetme ve silme izni verir.
  *
  * Firma e-postaları "kod@storm.com" biçimindedir ve kodda nokta olamaz; kurucu e-postası
  * bu yüzden hiçbir firma koduyla çakışmaz.
@@ -22,7 +25,8 @@ import {
   User,
 } from 'firebase/auth';
 import {
-  Firestore,
+  Firestore, arrayUnion, onSnapshot, runTransaction,
+  Timestamp,
   collection,
   doc,
   getDocs,
@@ -38,6 +42,13 @@ import { getTenantEmail, validateTenantCode, MIN_PASSWORD_LENGTH } from '../util
 import { logError } from '../utils/errorLogger';
 import { FIRM_REGISTRY_COLL, FirmStatus, normalizeFirmStatus } from './firmRegistry';
 import { SealedPassword, sealPassword } from './passwordVault';
+import {
+  LICENSE_REQUESTS_COLL,
+  LicenseRequestRecord,
+  addOneYearEndOfDay,
+  normalizeLicenseRequest,
+  parseFirestoreDateMs,
+} from './licenseService';
 
 export const FOUNDER_EMAIL = 'kurucu.panel@storm.com';
 export const MIN_FOUNDER_PASSWORD_LENGTH = 8;
@@ -132,6 +143,11 @@ export interface FirmRecord {
   appVersion?: string;
   statusChangedAt?: string;
   sealedPassword?: SealedPassword;
+  licenseExpiresAtMs: number | null;
+  legacy: boolean;
+  history: string[];
+  licenseUpdatedAt?: string;
+  licenseNote?: string;
 }
 
 export async function listFirms(): Promise<FirmRecord[]> {
@@ -149,6 +165,11 @@ export async function listFirms(): Promise<FirmRecord[]> {
       appVersion: data.appVersion,
       statusChangedAt: data.statusChangedAt,
       sealedPassword: data.sealedPassword && typeof data.sealedPassword.data === 'string' ? data.sealedPassword : undefined,
+      licenseExpiresAtMs: effectiveExpiry(data, parseFirestoreDateMs),
+      legacy: !('licenseExpiresAt' in data),
+      history: Array.isArray(data.licenseHistory) ? data.licenseHistory.filter((x: unknown) => typeof x === 'string').reverse() : [],
+      licenseUpdatedAt: typeof data.licenseUpdatedAt === 'string' ? data.licenseUpdatedAt : undefined,
+      licenseNote: typeof data.licenseNote === 'string' ? data.licenseNote : undefined,
     });
   });
   // Silinenler sona, diğerleri son girişe göre
@@ -160,6 +181,99 @@ export async function listFirms(): Promise<FirmRecord[]> {
 
 export async function setFirmStatus(code: string, status: Exclude<FirmStatus, 'deleted'>): Promise<void> {
   await updateDoc(doc(founderDb(), FIRM_REGISTRY_COLL, code), { status, statusChangedAt: new Date().toISOString() });
+}
+
+
+function historyLine(date: Date | null, action: string) {
+  const format = (value: Date) => value.toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' });
+  return new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }) +
+    ' · ' + action + ' → ' + (date ? format(date) : 'Süresiz');
+}
+
+async function changeLicense(code: string, action: string, date?: Date | null, note?: string, req?: LicenseRequestRecord) {
+  const db = founderDb();
+  const ref = doc(db, FIRM_REGISTRY_COLL, code);
+  const request = doc(db, LICENSE_REQUESTS_COLL, code);
+  return runTransaction(db, async tx => {
+    const data = (await tx.get(ref)).data();
+    if (!data || normalizeFirmStatus(data.status) !== 'active') throw new Error('Firma aktif değil.');
+    if (req) {
+      const current = (await tx.get(request)).data();
+      if (current?.status !== 'pending' || current.requestedAt !== req.requestedAt)
+        throw new Error('Talep değişti. Listeyi yenileyin.');
+    }
+    const expiry = date === undefined ? addOneYearEndOfDay(effectiveExpiry(data, parseFirestoreDateMs)) : date;
+    const now = new Date().toISOString();
+    tx.update(ref, {
+      licenseExpiresAt: expiry ? Timestamp.fromDate(expiry) : null,
+      licenseUpdatedAt: now,
+      licenseHistory: arrayUnion(historyLine(expiry, action)),
+      ...(note !== undefined ? { licenseNote: note.trim().slice(0, 200) } : {}),
+    });
+    if (req) tx.update(request, { status: 'approved', resolvedAt: now, founderNote: note?.trim().slice(0, 300) || '' });
+    return expiry;
+  });
+}
+
+export async function setFirmLicenseExpiry(code: string, date: Date | null, note?: string) {
+  await changeLicense(code, 'Özel süre', date, note);
+}
+
+export async function extendFirmLicenseOneYear(firm: FirmRecord, note?: string): Promise<Date> {
+  return (await changeLicense(firm.code, '+1 yıl', undefined, note))!;
+}
+
+export async function assignDefaultOneYearToExistingFirms(firms: FirmRecord[]) {
+  const db = founderDb();
+  const targets = firms.filter(f => f.status === 'active' && f.legacy);
+  let total = 0;
+  for (let i = 0; i < targets.length; i += 100) {
+    const refs = targets.slice(i, i + 100).map(f => doc(db, FIRM_REGISTRY_COLL, f.code));
+    total += await runTransaction(db, async tx => {
+      const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+      let count = 0;
+      for (const snap of snapshots) {
+        const data = snap.data();
+        if (!data || normalizeFirmStatus(data.status) !== 'active' || 'licenseExpiresAt' in data) continue;
+        tx.update(snap.ref, {
+          licenseExpiresAt: Timestamp.fromMillis(LEGACY_END),
+          licenseUpdatedAt: new Date().toISOString(),
+          licenseHistory: arrayUnion(historyLine(new Date(LEGACY_END), 'İlk yıllık lisans')),
+        });
+        count++;
+      }
+      return count;
+    });
+  }
+  return total;
+}
+
+export function watchRequests(change: (requests: LicenseRequestRecord[]) => void, fail: () => void) {
+  return onSnapshot(collection(founderDb(), LICENSE_REQUESTS_COLL), snap => {
+    change(snap.docs.map(d => normalizeLicenseRequest(d.id, d.data()))
+      .sort((a,b) => b.requestedAt.localeCompare(a.requestedAt)));
+  }, err => {
+    logError(err, 'founderAuth.watchRequests');
+    fail();
+  });
+}
+
+export function approveRenewalRequestAndExtend(
+  req: LicenseRequestRecord, _current: number | null,
+  options?: { customDate?: Date | null; founderNote?: string },
+) {
+  return changeLicense(req.firmCode, 'Yenileme onayı', options?.customDate, options?.founderNote, req);
+}
+
+export async function dismissRenewalRequest(req: LicenseRequestRecord, note?: string) {
+  const db = founderDb();
+  const ref = doc(db, LICENSE_REQUESTS_COLL, req.firmCode);
+  await runTransaction(db, async tx => {
+    const current = (await tx.get(ref)).data();
+    if (current?.status !== 'pending' || current.requestedAt !== req.requestedAt)
+      throw new Error('Talep değişti. Listeyi yenileyin.');
+    tx.update(ref, { status: 'dismissed', resolvedAt: new Date().toISOString(), founderNote: note?.trim().slice(0,300) || '' });
+  });
 }
 
 /**
@@ -191,10 +305,16 @@ export async function deleteFirm(code: string, onProgress?: (deleted: number) =>
 }
 
 /**
- * Panelden yeni firma kurar. Firma hesabı ayrı bir uygulama örneğinde açılır ve hemen kapatılır;
+ * Panelden yeni firma kurar. Varsayılan olarak bugünden itibaren 1 yıllık lisans atanır.
+ * Firma hesabı ayrı bir uygulama örneğinde açılır ve hemen kapatılır;
  * kurucu oturumu ve cihazdaki firma oturumu etkilenmez. Kayıt kurucu tarafından yazılır.
  */
-export async function createFirmFromPanel(name: string, code: string, password: string): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function createFirmFromPanel(
+  name: string,
+  code: string,
+  password: string,
+  licenseExpiresDate?: Date | null,
+): Promise<{ ok: true } | { ok: false; message: string }> {
   const trimmedName = (name || '').trim();
   if (!trimmedName) return { ok: false, message: 'Firma adını yazın.' };
   const codeError = validateTenantCode(code);
@@ -215,12 +335,16 @@ export async function createFirmFromPanel(name: string, code: string, password: 
   try {
     const now = new Date().toISOString();
     const sealed = await sealPassword(password);
+    const expiryDate = licenseExpiresDate === undefined ? addOneYearEndOfDay() : licenseExpiresDate;
     await setDoc(doc(founderDb(), FIRM_REGISTRY_COLL, code), {
       code,
       name: trimmedName.slice(0, 120),
       status: 'active',
       createdAt: now,
       createdBy: 'kurucu',
+      licenseExpiresAt: expiryDate ? Timestamp.fromDate(expiryDate) : null,
+      licenseUpdatedAt: now,
+      licenseHistory: [historyLine(expiryDate, "Firma açılışı")],
       ...(sealed ? { sealedPassword: sealed } : {}),
     });
     return { ok: true };
@@ -234,97 +358,6 @@ export async function createFirmFromPanel(name: string, code: string, password: 
 
 /** Firebase Console > Firestore > Kurallar bölümüne yapıştırılacak metin */
 export function buildFirestoreRules(founderUid: string): string {
-  return `rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    function incoming() { return request.resource.data; }
-    function existing() { return resource.data; }
-    function isSignedIn() { return request.auth != null; }
-    function isValidId(id) { return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\\\-]+$'); }
-    function isValidShareToken(token) { return token is string && token.size() == 64 && token.matches('^[a-f0-9]{64}$'); }
-
-    // Sistem kurucusu (Storm Yönetim Paneli): firmaları listeler, dondurur, siler
-    function isFounder() {
-      return isSignedIn() && request.auth.uid == '${founderUid}';
-    }
-
-    // Firma hesabı: firmaKodu@storm.com
-    function isTenant(tenantId) {
-      return isValidId(tenantId) && isSignedIn() && request.auth.token.email == (tenantId + '@storm.com');
-    }
-
-    // Dondurulmuş ya da silinmiş firma verisine erişemez (kaydı olmayan eski firmalar etkilenmez)
-    function tenantActive(tenantId) {
-      let path = /databases/$(database)/documents/firmalar/$(tenantId);
-      return !exists(path) || get(path).data.get('status', 'active') == 'active';
-    }
-
-    function isValidPublicStatement(token, data) {
-      return data.keys().hasAll(['token', 'tenantId', 'cariId', 'customerName', 'currency', 'balance', 'rows', 'updatedAt'])
-        && data.keys().hasOnly(['token', 'tenantId', 'cariId', 'customerName', 'currency', 'balance', 'rows', 'updatedAt'])
-        && data.token == token
-        && data.tenantId is string && data.tenantId.size() >= 1 && data.tenantId.size() <= 60 && data.tenantId.matches('^[a-zA-Z0-9_\\\\-]+$')
-        && data.cariId is string && data.cariId.size() >= 1 && data.cariId.size() <= 150 && !data.cariId.matches('.*/.*')
-        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 200
-        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10
-        && data.balance is number
-        && data.updatedAt is string && data.updatedAt.size() <= 64
-        && data.rows is list
-        && data.rows.size() <= 1000
-        && (data.rows.size() == 0 || (
-          data.rows[0] is map
-          && data.rows[0].keys().hasAll(['date', 'document', 'type', 'amount', 'collection'])
-          && data.rows[0].keys().hasOnly(['date', 'document', 'type', 'amount', 'collection', 'description', 'debit', 'credit', 'balanceAfter'])
-          && data.rows[0].get('description', '') is string
-          && data.rows[0].get('description', '').size() <= 160
-          && data.rows[0].get('debit', 0) is number
-          && data.rows[0].get('credit', 0) is number
-          && data.rows[0].get('balanceAfter', 0) is number
-          && data.rows[0].date is string && data.rows[0].date.size() <= 32
-          && data.rows[0].document is string && data.rows[0].document.size() <= 100
-          && data.rows[0].type is string && data.rows[0].type.size() <= 40
-          && data.rows[0].amount is number
-          && data.rows[0].collection is bool
-        ));
-    }
-
-    // Bunun dışındaki her yol kapalıdır.
-    match /{document=**} {
-      allow read, write: if false;
-    }
-
-    // Her firma yalnızca kendi verisine erişir (cariler, islemler, stoklar, statementShares vb.)
-    match /users/{tenantId}/{document=**} {
-      allow read, write: if (isTenant(tenantId) && tenantActive(tenantId)) || isFounder();
-    }
-
-    // Firma kayıtları: firma kendi kaydını günceller ama durumunu değiştiremez
-    match /firmalar/{tenantId} {
-      allow read: if isFounder() || isTenant(tenantId);
-      allow create: if isFounder()
-        || (isTenant(tenantId) && incoming().get('status', 'active') == 'active');
-      allow update: if isFounder()
-        || (isTenant(tenantId) && incoming().get('status', 'active') == existing().get('status', 'active'));
-      allow delete: if isFounder();
-    }
-
-    // Müşteri canlı ekstre paylaşımı: liste sorguları tamamen kapalıdır; yalnızca 64 karakterli gizli token ile tekil get
-    match /publicStatements/{token} {
-      allow list: if false;
-      allow get: if isValidShareToken(token) && (resource == null || tenantActive(existing().tenantId));
-      allow create: if isValidShareToken(token)
-        && isValidPublicStatement(token, incoming())
-        && ((isTenant(incoming().tenantId) && tenantActive(incoming().tenantId)) || isFounder());
-      allow update: if isValidShareToken(token)
-        && isValidPublicStatement(token, incoming())
-        && incoming().tenantId == existing().tenantId
-        && incoming().cariId == existing().cariId
-        && incoming().token == existing().token
-        && ((isTenant(existing().tenantId) && tenantActive(existing().tenantId)) || isFounder());
-      allow delete: if isValidShareToken(token)
-        && ((isTenant(existing().tenantId) && tenantActive(existing().tenantId)) || isFounder());
-    }
-  }
-}
-`;
+  if (!/^[a-zA-Z0-9_-]+$/.test(founderUid)) throw new Error('Kurucu kimliği geçersiz.');
+  return rulesTemplate.replace(/request.auth.uid == '[^']+'/, () => `request.auth.uid == '${founderUid}'`);
 }
