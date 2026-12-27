@@ -443,14 +443,16 @@ export const StormLogo = ({
   );
 };
 
-export const APP_VERSION = '2.5.7';
+export const APP_VERSION = '2.5.8';
 
 export const CHANGELOG = {
   version: APP_VERSION,
   features: [
-    "Hızlı Satış, seçili müşterinin para birimini kullanır. Sepet, ödeme ve fiş aynı para biriminde gösterilir.",
-    "Dövizli fiyat elle girilebilir veya TL liste fiyatı girilen kurla çevrilebilir. Ürün kartındaki liste fiyatı değişmez.",
-    "Dövizli veresiye müşteri hesabına kendi para biriminde yazılır. Nakit ve kart tahsilatları için aynı para biriminde kasa, POS veya banka hesabı kullanılır.",
+    "Lisans geçmişi, canlı talep sayacı ve son 30, 7 ve 3 gün için renkli uyarılar eklendi.",
+    "Aktif firmalar için yıllık kullanım süresi (lisans) takibi eklendi. Yeni oluşturulan firmalar varsayılan olarak 1 yıllık süreyle başlar.",
+    "Lisans bitimine 30 gün kala uygulama üstünde hatırlatma bandı görünür. Süre dolduğunda çalışma alanı kilitlenir ve kullanıcı doğrudan kurucu paneline yenileme talebi gönderebilir.",
+    "Kurucu panelinde bekleyen yenileme talepleri listelenir; tek tıkla +1 yıl uzatma, özel bitiş tarihi belirleme ve mevcut aktif firmalara toplu 1 yıl tanımlama yapılabilir.",
+    "Kurucu süreyi uzattığında kilit ekranındaki firma oturumu şifre yeniden girilmeden otomatik olarak açılır. İlk doğrulama internet gerektirir. Çevrimdışı kullanım son doğrulamadan itibaren en fazla 24 saattir.",
   ],
   fixes: []
 };
@@ -692,7 +694,12 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
-  { version: "2.5.7", date: "24.12.2026", changes: CHANGELOG.features },
+  { version: "2.5.8", date: "28.12.2026", changes: CHANGELOG.features },
+  { version: "2.5.7", date: "24.12.2026", changes: [
+    "Hızlı Satış, seçili müşterinin para birimini kullanır. Sepet, ödeme ve fiş aynı para biriminde gösterilir.",
+    "Dövizli fiyat elle girilebilir veya TL liste fiyatı girilen kurla çevrilebilir. Ürün kartındaki liste fiyatı değişmez.",
+    "Dövizli veresiye müşteri hesabına kendi para biriminde yazılır. Nakit ve kart tahsilatları için aynı para biriminde kasa, POS veya banka hesabı kullanılır.",
+  ] },
   { version: "2.5.6", date: "17.12.2026", changes: [
     "iPhone ve Android ana ekranındaki lacivert Pusula simgesi ortalandı.",
     "Android’de yuvarlak ve köşeleri yumuşatılmış simgeler için kenar boşluğu düzenlendi.",

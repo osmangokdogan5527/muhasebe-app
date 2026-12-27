@@ -42,7 +42,10 @@ import { PosSaleInput } from './types/pos';
 import { enableNetwork, disableNetwork } from 'firebase/firestore';
 import { BackupWizardModal } from './components/backup/BackupWizardModal';
 import { useAutoBackup } from './backup/useAutoBackup';
-import { subscribeFirmStatus } from './admin/firmRegistry';
+import { subscribeFirmAccess } from './admin/firmRegistry';
+import type { FirmLicenseState } from './admin/licenseService';
+import { LicenseExpiredScreen } from './components/LicenseExpiredScreen';
+import { LicenseExpiryBanner } from './components/LicenseExpiryBanner';
 import { primaryAccountMap, selectableAccounts } from './utils/cashAccounts';
 import type { AiCredentials } from './ai/aiProviders';
 import { useFirmInfo } from './onboarding/useFirmInfo';
@@ -339,9 +342,31 @@ export default function App() {
     return defaultPerms;
   });
 
+  // Kurucu firmayı dondurur/silerse açık oturum kapatılır; lisans süresi dolunca kilit ekranı açılır
+  const firmBlockedRef = useRef(false);
+  const [verified, setVerified] = useState<{ code: string; license: FirmLicenseState } | null>(null);
+  const firmLicense = verified && verified.code === user?.uid ? verified.license : null;
+  const licensedUser = firmLicense && firmLicense.status !== 'expired' ? user : null;
+  useEffect(() => {
+    firmBlockedRef.current = false;
+    setVerified(null);
+    if (!user?.uid) return;
+    return subscribeFirmAccess(user.uid, {
+      onBlocked: (message) => {
+        if (firmBlockedRef.current) return;
+        firmBlockedRef.current = true;
+        handleSignOut();
+        alertDialog(message);
+      },
+      onLicenseChange: (license) => {
+        setVerified(license ? { code: user.uid, license } : null);
+      },
+    });
+  }, [user?.uid]);
+
   // ---- Firma içi kullanıcılar (sahip / çalışan) ----
   // Sistem açıkken (en az bir aktif kullanıcı) yetkiler giriş yapan kişiden gelir; kapalıyken eski tek PIN'li sistem geçerlidir.
-  const staff = useStaffSession(user?.uid);
+  const staff = useStaffSession(licensedUser?.uid);
   const staffUser = staff.currentUser;
   const isStaffSystem = staff.systemActive;
   const userRole: 'admin' | 'employee' = isStaffSystem
@@ -361,8 +386,8 @@ export default function App() {
   const canRestoreBackup = userRole === 'admin' || !isSecurityActive;
   // İlk giriş: firma bilgileri (fişte görünen ad, adres, telefon). Yalnızca sahip / yönetici düzenler.
   const canEditFirmInfo = isStaffSystem ? isFullOwner(staffUser) : (userRole === 'admin' || !isSecurityActive);
-  const firmInfoReady = !!user?.uid && !authLoading && staff.loaded && !staff.waitingForUsers;
-  const firmInfo = useFirmInfo(user?.uid, firmInfoReady);
+  const firmInfoReady = !!licensedUser?.uid && !authLoading && staff.loaded && !staff.waitingForUsers;
+  const firmInfo = useFirmInfo(licensedUser?.uid, firmInfoReady);
   const [isFirmInfoOpen, setIsFirmInfoOpen] = useState(false);
   const showFirmInfoBanner = canEditFirmInfo && firmInfo.missing && !isFirmInfoOpen;
   const closeFirmInfo = (saved: boolean) => {
@@ -371,8 +396,8 @@ export default function App() {
     if (!saved) showToast('Firma bilgilerini istediğiniz zaman Gösterge Paneli\'ndeki karttan ya da Ayarlar > Belge Görünümü\'nden doldurabilirsiniz.', 'info');
   };
   const autoBackup = useAutoBackup({
-    tenantId: user?.uid,
-    ready: !!user?.uid && !authLoading && staff.loaded && !staff.waitingForUsers,
+    tenantId: licensedUser?.uid,
+    ready: !!licensedUser?.uid && !authLoading && staff.loaded && !staff.waitingForUsers,
     autoEnabled: autoBackupEnabled,
     canManage: canManageBackup,
     actorName: staffUser?.name || profileName || undefined,
@@ -629,19 +654,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [user?.uid, canEditFirmInfo, firmInfo.missing, showChangelog]);
 
-  // Kurucu firmayı dondurur/silerse açık oturum kapatılır (sunucu kuralları da veriyi kapatır)
-  const firmBlockedRef = useRef(false);
-  useEffect(() => {
-    firmBlockedRef.current = false;
-    if (!user?.uid) return;
-    return subscribeFirmStatus(user.uid, (message) => {
-      if (firmBlockedRef.current) return;
-      firmBlockedRef.current = true;
-      handleSignOut();
-      alertDialog(message);
-    });
-  }, [user?.uid]);
-
   // Yedek hatırlatması: otomatik yedeğin çalışmadığı cihazda, yalnızca yedek yetkisi olan kişiye, oturumda bir kez
   const backupReminderShownRef = useRef(false);
   useEffect(() => {
@@ -711,7 +723,7 @@ export default function App() {
     accountTransactions, setAccountTransactions,
     recurringTransactions, setRecurringTransactions,
     loading, setLoading
-  } = useAppData(user);
+  } = useAppData(licensedUser);
 
   // Hesap belirtilmeden kaydedilen satış/tahsilat/masraf, türün varsayılan (★) hesabına yazılır
   useEffect(() => {
@@ -956,6 +968,32 @@ export default function App() {
     );
   }
 
+  if (!firmLicense) {
+    return <main className="min-h-screen grid place-items-center bg-slate-950 text-slate-100 p-6">
+      <section className="max-w-sm text-center space-y-4">
+        <h1 className="text-xl font-bold">Firma lisansı doğrulanıyor</h1>
+        <p role="status">İlk açılışta ve son doğrulamadan 24 saat sonra internet bağlantısı gerekir. Bağlantı kurulduğunda tekrar denenecek.</p>
+        <button className="bg-teal-700 rounded-lg px-4 py-2" onClick={() => window.location.reload()}>Tekrar dene</button>
+        <button className="ml-4 underline" onClick={() => handleSignOut()}>Çıkış yap</button>
+      </section>
+    </main>;
+  }
+
+  if (firmLicense.status === 'expired') {
+    return (
+      <>
+        <GlobalStyles themeCssRules={themeCssRules} bodyPatternSvg={bodyPatternSvg} activePattern={activePatternObj} />
+        <LicenseExpiredScreen
+          firmCode={user.uid}
+          firmName={profileName || user.displayName || user.uid}
+          license={firmLicense}
+          isLight={designStyle === 'pusula' || isLightSidebar}
+          onSignOut={handleSignOut}
+        />
+      </>
+    );
+  }
+
   if (loading || !staff.loaded) {
     return (
       <LoadingScreen
@@ -1145,6 +1183,15 @@ export default function App() {
       />
 {/* 3. MAIN WORKSPACE CONTENT */}
       <main className={`relative z-10 flex-1 p-4 sm:p-6 overflow-y-auto max-w-7xl mx-auto w-full pb-20 md:pb-6${activeTab === 'menu' ? ' safe-top-main' : ''}`}>
+        {firmLicense?.status === 'expiring_soon' && (
+          <LicenseExpiryBanner
+            firmCode={user.uid}
+            firmName={profileName || user.displayName || user.uid}
+            license={firmLicense}
+            isLight={designStyle === 'pusula' || isLightSidebar}
+            showToast={showToast}
+          />
+        )}
         <div className={activeTab === 'menu' ? 'block animate-fade-in md:hidden' : 'hidden'}>
           <MobileMenuView
             activeLogoTheme={activeLogoTheme}
