@@ -53,6 +53,7 @@ import { FirmInfoModal } from './onboarding/FirmInfoModal';
 import { FirmInfoBanner } from './onboarding/FirmInfoBanner';
 import { markFirmInfoPrompted, wasFirmInfoPrompted } from './onboarding/firmInfo';
 import { GlobalStyles } from "./components/GlobalStyles";
+import { WinterAtmosphere } from "./components/WinterAtmosphere";
 import YetkisizErisimView from './components/YetkisizErisimView';
 // Telefonda pratik satış ve tahsilat ekranları (tam sürümün içinde)
 const FieldSale = lazyWithReload(() => import('./components/field/FieldSale').then((m) => ({ default: m.FieldSale })));
@@ -783,13 +784,14 @@ export default function App() {
     return rules;
   }, [currentThemeData]);
   const activePatternObj = SIDEBAR_PATTERNS.find(p => p.id === sidebarPattern) || SIDEBAR_PATTERNS[0];
-  const bodyPatternSvg = (activePatternObj.svg && designStyle !== 'pusula')
+  const usesCustomSurface = designStyle === 'pusula' || designStyle === 'yilbasi';
+  const bodyPatternSvg = (activePatternObj.svg && !usesCustomSurface)
     ? activePatternObj.svg
         .replace(/PATTERNCOLOR/g, sidebarPatternColor === 'white' ? '%23ffffff' : '%23000000')
         .replace(/OPACITY/g, (sidebarPatternOpacity * 0.5).toString()) // Slightly lower opacity for body
     : '';
-  const isLightSidebar = sidebarBg === '#ffffff' && designStyle !== 'pusula';
-    const sidebarPatternStyle = (sidebarPattern !== 'none' && sidebarPatternOpacity > 0 && designStyle !== 'pusula') ? {
+  const isLightSidebar = sidebarBg === '#ffffff' && !usesCustomSurface;
+    const sidebarPatternStyle = (sidebarPattern !== 'none' && sidebarPatternOpacity > 0 && !usesCustomSurface) ? {
     backgroundImage: activePatternObj.svg
       ?.replace(/PATTERNCOLOR/g, sidebarPatternColor === 'white' ? '%23ffffff' : '%23000000')
       ?.replace(/OPACITY/g, sidebarPatternOpacity.toString()),
@@ -877,6 +879,8 @@ export default function App() {
       setShortcuts={setShortcuts}
       staff={staff}
       staffLegacyDefaults={staffLegacyDefaults}
+      firmLicense={firmLicense}
+      firmCode={user?.uid}
     />
   );
 
@@ -941,6 +945,7 @@ export default function App() {
         sidebarPattern={sidebarPattern}
         sidebarPatternOpacity={sidebarPatternOpacity}
         designStyle={designStyle}
+        setDesignStyle={setDesignStyle}
         accounts={accounts}
         setAccounts={setAccounts}
         setUserRole={setUserRole}
@@ -987,7 +992,7 @@ export default function App() {
           firmCode={user.uid}
           firmName={profileName || user.displayName || user.uid}
           license={firmLicense}
-          isLight={designStyle === 'pusula' || isLightSidebar}
+          isLight={designStyle === 'pusula' || designStyle === 'yilbasi' || isLightSidebar}
           onSignOut={handleSignOut}
         />
       </>
@@ -1111,6 +1116,7 @@ export default function App() {
   return (
     <div data-design-style={designStyle} data-nav-position={navPosition} className={`min-h-screen relative ${(currentThemeData as any).bgClass || 'bg-[#050505]'} text-[#e0e0e0] flex flex-col md:flex-row font-sans overflow-x-hidden`}>
       <GlobalStyles themeCssRules={themeCssRules} bodyPatternSvg={bodyPatternSvg} activePattern={activePatternObj} />
+      <WinterAtmosphere active={designStyle === 'yilbasi'} />
 
 
 
@@ -1188,7 +1194,7 @@ export default function App() {
             firmCode={user.uid}
             firmName={profileName || user.displayName || user.uid}
             license={firmLicense}
-            isLight={designStyle === 'pusula' || isLightSidebar}
+            isLight={designStyle === 'pusula' || designStyle === 'yilbasi' || isLightSidebar}
             showToast={showToast}
           />
         )}

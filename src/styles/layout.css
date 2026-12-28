@@ -191,12 +191,12 @@
   }
 
   /* Sağda dururken ışık halkaları sola bakar */
-  [data-design-style="pusula"][data-nav-position="right"] > aside::before {
+  :is([data-design-style="pusula"], [data-design-style="yilbasi"])[data-nav-position="right"] > aside::before {
     right: auto;
     left: -120px;
   }
 
-  [data-design-style="pusula"][data-nav-position="right"] > aside::after {
+  :is([data-design-style="pusula"], [data-design-style="yilbasi"])[data-nav-position="right"] > aside::after {
     left: auto;
     right: -140px;
   }

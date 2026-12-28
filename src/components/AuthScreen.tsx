@@ -6,6 +6,8 @@ import { DeviceAccount } from '../utils/accountStore';
 import { TenantLoginPanel } from './auth/TenantLoginPanel';
 import { InstallAppBanner } from './auth/InstallAppBanner';
 import { PusulaAuthHero } from './auth/PusulaAuthHero';
+import { YilbasiThemeSwitchCard } from './auth/YilbasiThemeSwitchCard';
+import { WinterAtmosphere } from './WinterAtmosphere';
 import { confirmDialog, alertDialog } from '../utils/dialogs';
 import { isMasterCode, MASTER_CODE_LENGTH } from '../utils/masterCode';
 import { FirmsPanel } from '../admin/FirmsPanel';
@@ -22,6 +24,7 @@ interface AuthScreenProps {
   sidebarPattern: string;
   sidebarPatternOpacity: number;
   designStyle: string;
+  setDesignStyle: (style: string) => void;
   accounts: DeviceAccount[];
   setAccounts: (accounts: DeviceAccount[]) => void;
   setUserRole: (role: any) => void;
@@ -54,6 +57,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   sidebarPattern,
   sidebarPatternOpacity,
   designStyle,
+  setDesignStyle,
   accounts,
   setAccounts,
   setUserRole,
@@ -83,9 +87,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const masterCodeRef = React.useRef('');
   const [expandedLogId, setExpandedLogId] = React.useState<string | null>(null);
 
-  const isFluidMesh = designStyle === 'fluid-mesh';
-  // Açık zeminli stil (Pusula) için açık renkli giriş ekranı sınıfları
-  const isLightStyle = designStyle === 'pusula';
+  const isYilbasi = designStyle === 'yilbasi';
+  // Açık zeminli stiller (Pusula ve Yılbaşı) için açık renkli giriş ekranı sınıfları
+  const isLightStyle = designStyle === 'pusula' || designStyle === 'yilbasi';
 
   // Tema ve tasarım stiline uygun metin renkleri ve görsel hiyerarşi sınıfları
   const textPrimary = isLightStyle ? 'text-slate-800' : 'text-white';
@@ -133,8 +137,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const timelineBorder = isLightStyle ? 'border-slate-100' : 'border-white/10';
 
 
-  // Sıvı Mesh zemini src/styles/sivimesh.css'ten gelir
-  const mainBgStyle = isFluidMesh
+  // Yılbaşı zemini src/styles/yilbasi.css'ten gelir
+  const mainBgStyle = isYilbasi
     ? {}
     : {
         background: `
@@ -158,20 +162,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           }
         `}</style>
 
-        {designStyle === 'pusula' && (
+        <WinterAtmosphere active={isYilbasi} />
+
+        {(designStyle === 'pusula' || designStyle === 'yilbasi') && (
           <PusulaAuthHero activeLogoTheme={activeLogoTheme} activeTheme={activeTheme} designStyle={designStyle} />
         )}
         
         <div className="w-full max-w-md my-auto relative z-10">
           <div className="text-center mb-10 flex flex-col items-center">
-            <StormLogo className={isFluidMesh ? 'w-24 h-auto mx-auto mb-4' : 'w-44 h-auto mx-auto mb-6'} logoTheme={activeLogoTheme} theme={activeTheme} sidebarPattern={sidebarPattern} sidebarPatternOpacity={sidebarPatternOpacity} designStyle={designStyle} />
-            {isFluidMesh && (
-              // Logo yazı içermez: marka adı altında
-              <div className="mb-4 leading-tight">
-                <div className="text-2xl font-extrabold tracking-tight text-white">Storm</div>
-                <div className="text-sm font-medium text-slate-400">Ön Muhasebe</div>
-              </div>
-            )}
+            <StormLogo className="w-44 h-auto mx-auto mb-6" logoTheme={activeLogoTheme} theme={activeTheme} sidebarPattern={sidebarPattern} sidebarPatternOpacity={sidebarPatternOpacity} designStyle={designStyle} />
             <p className={`text-xs uppercase tracking-widest font-mono ${textTertiary}`}>Güvenli Yönetim Paneli</p>
           </div>
 
@@ -200,6 +199,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             }}
           />
           <InstallAppBanner textPrimary={textPrimary} textTertiary={textTertiary} cardBgClass={cardBgClass} />
+          <div className="xl:hidden mt-4">
+            <YilbasiThemeSwitchCard
+              designStyle={designStyle}
+              onSelectDesignStyle={setDesignStyle}
+            />
+          </div>
 
         </div>
 
@@ -390,6 +395,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               ) : null}
             </div>
           </div>
+
+          <YilbasiThemeSwitchCard
+            designStyle={designStyle}
+            onSelectDesignStyle={setDesignStyle}
+          />
 
           <div className="space-y-6">
             {changelogData.slice(0, CHANGELOG_VISIBLE_COUNT).map((log, idx) => (

@@ -4,14 +4,14 @@ import { logError } from '../utils/errorLogger';
 import { AI_ORDER_STORAGE, AiOrder, SECONDARY_PROVIDER_STORAGE, SecondaryProvider, readAiCredentials, saveAiSetting, secondaryKeyStorage } from '../ai/aiProviders';
 
 /** Ayarlarda seçilebilen arayüz tasarım stilleri */
-export const SUPPORTED_DESIGN_STYLES = ['pusula', 'fluid-mesh'];
+export const SUPPORTED_DESIGN_STYLES = ['pusula', 'yilbasi'];
 
 /** Menünün ekrandaki yeri (masaüstü) */
 export type NavPosition = 'left' | 'right' | 'top';
 export const NAV_POSITIONS: NavPosition[] = ['left', 'right', 'top'];
 
 /** Telefona uyarlanmış tasarım stilleri */
-export const MOBILE_DESIGN_STYLES = ['pusula', 'fluid-mesh'];
+export const MOBILE_DESIGN_STYLES = ['pusula', 'yilbasi'];
 
 /** Masaüstünde varsayılan tasarım stili */
 export const DEFAULT_DESIGN_STYLE = 'pusula';
@@ -49,9 +49,9 @@ export function useAppSettings() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Telefonda yalnızca telefona uyarlanmış stiller kullanılır; diğerlerinde Sıvı Mesh devreye girer.
+  // Telefonda yalnızca telefona uyarlanmış stiller kullanılır; diğerlerinde varsayılan stil devreye girer.
   // Kullanıcının masaüstü tercihi değişmez.
-  const designStyle = isMobileViewport && !MOBILE_DESIGN_STYLES.includes(preferredStyle) ? 'fluid-mesh' : preferredStyle;
+  const designStyle = isMobileViewport && !MOBILE_DESIGN_STYLES.includes(preferredStyle) ? DEFAULT_DESIGN_STYLE : preferredStyle;
 
   const setDesignStyle = (style: string) => {
     if (!SUPPORTED_DESIGN_STYLES.includes(style)) return;

@@ -27,14 +27,19 @@ export function lazyWithReload<T extends ComponentType<any>>(factory: () => Prom
   return lazy(async () => {
     try {
       return await factory();
-    } catch (err) {
-      logError(err instanceof Error ? err : new Error(String(err)), 'lazyWithReload.load');
-      if (typeof navigator !== 'undefined' && navigator.onLine !== false && shouldReload()) {
-        window.location.reload();
-        // Sayfa yenilenirken React'in hata göstermemesi için hiç bitmeyen bir söz döndürülür
-        return new Promise<{ default: T }>(() => undefined);
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      try {
+        return await factory();
+      } catch (err) {
+        logError(err instanceof Error ? err : new Error(String(err)), 'lazyWithReload.load');
+        if (typeof navigator !== 'undefined' && navigator.onLine !== false && shouldReload()) {
+          window.location.reload();
+          // Sayfa yenilenirken React'in hata göstermemesi için hiç bitmeyen bir söz döndürülür
+          return new Promise<{ default: T }>(() => undefined);
+        }
+        throw err;
       }
-      throw err;
     }
   });
 }

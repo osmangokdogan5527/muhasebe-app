@@ -2,6 +2,7 @@ import React from "react";
 import { STORM_NAVY_THEME } from "./branding";
 import { LayoutDashboard, Users, Package, Receipt, Briefcase, Wallet, DollarSign, Landmark, BarChart3, Settings, ShoppingCart } from "lucide-react";
 import { KeyboardShortcut } from "./types";
+import yilbasiTreeLogoImg from "./assets/images/yilbasi_tree_logo_1798494098081.jpg";
 export const StormLogo = ({ 
   className = "", 
   style = {}, 
@@ -29,8 +30,8 @@ export const StormLogo = ({
   sidebarBg?: string;
   onlySvg?: boolean;
 }) => {
-  const currentDesignStyle = designStyle || (typeof document !== 'undefined' && document.documentElement.getAttribute('data-design-style')) || localStorage.getItem('storm_muhasebe_design_style') || 'fluid-mesh';
-  const isFluidMesh = currentDesignStyle === 'fluid-mesh';
+  const currentDesignStyle = designStyle || (typeof document !== 'undefined' && document.documentElement.getAttribute('data-design-style')) || localStorage.getItem('storm_muhasebe_design_style') || 'pusula';
+  const isYilbasi = currentDesignStyle === 'yilbasi';
   const isPusula = currentDesignStyle === 'pusula';
 
   // Strip any shadow filters and transition effects to keep the logo perfectly flat and net
@@ -78,76 +79,6 @@ export const StormLogo = ({
   const uId = rawId.replace(/:/g, '');
   const patternId = 'storm-logo-pattern-' + uId;
 
-  // Dynamic colors for Fluid Mesh style logo based on current active theme preset!
-  const getFluidMeshLogoColors = (themeId: string) => {
-    switch (themeId) {
-      case 'sky':
-      case 'sampi10-blue':
-        return {
-          borderGrad: ['#f43f5e', '#8b5cf6', '#3b82f6', '#14b8a6'],
-          boltGrad: ['#ffffff', '#38bdf8', '#ec4899'],
-          glow1: '#ec4899',
-          glow2: '#14b8a6',
-          glow3: '#8b5cf6',
-          dropShadow: '#ec4899'
-        };
-      case 'teal':
-        return {
-          borderGrad: ['#0d9488', '#14b8a6', '#2dd4bf', '#10b981'],
-          boltGrad: ['#ffffff', '#2dd4bf', '#10b981'],
-          glow1: '#14b8a6',
-          glow2: '#10b981',
-          glow3: '#0f766e',
-          dropShadow: '#14b8a6'
-        };
-      case 'amber':
-        return {
-          borderGrad: ['#d97706', '#f59e0b', '#fbbf24', '#f97316'],
-          boltGrad: ['#ffffff', '#fbbf24', '#f97316'],
-          glow1: '#f59e0b',
-          glow2: '#f97316',
-          glow3: '#b45309',
-          dropShadow: '#f59e0b'
-        };
-      case 'emerald':
-        return {
-          borderGrad: ['#059669', '#10b981', '#34d399', '#14b8a6'],
-          boltGrad: ['#ffffff', '#34d399', '#14b8a6'],
-          glow1: '#10b981',
-          glow2: '#14b8a6',
-          glow3: '#047857',
-          dropShadow: '#10b981'
-        };
-      case 'red':
-        return {
-          borderGrad: ['#dc2626', '#ef4444', '#f87171', '#f43f5e'],
-          boltGrad: ['#ffffff', '#f87171', '#f43f5e'],
-          glow1: '#ef4444',
-          glow2: '#f43f5e',
-          glow3: '#b91c1c',
-          dropShadow: '#ef4444'
-        };
-      case 'purple':
-        return {
-          borderGrad: ['#7c3aed', '#8b5cf6', '#a78bfa', '#ec4899'],
-          boltGrad: ['#ffffff', '#a78bfa', '#ec4899'],
-          glow1: '#8b5cf6',
-          glow2: '#ec4899',
-          glow3: '#6d28d9',
-          dropShadow: '#8b5cf6'
-        };
-      default: // 'gray', etc.
-        return {
-          borderGrad: ['#4b5563', '#9ca3af', '#d1d5db', '#6b7280'],
-          boltGrad: ['#ffffff', '#d1d5db', '#6b7280'],
-          glow1: '#9ca3af',
-          glow2: '#6b7280',
-          glow3: '#374151',
-          dropShadow: '#9ca3af'
-        };
-    }
-  };
-  const fluidColors = getFluidMeshLogoColors(effectiveTheme);
 
   let patternWidth = 120;
   let patternHeight = 104;
@@ -223,39 +154,21 @@ export const StormLogo = ({
     );
   }
 
-  // Pusula ve Sıvı Mesh (Gece): Storm şimşeği pusula halkasının içinde iğne gibi durur, üstte kuzey
-  // işareti. Yazı içermez (marka adı logonun yanında yazılır); küçük boyutta da nettir.
-  // Pusula: tema renginde gradyan karo, beyaz iğne. Gece: koyu lacivert karo, tema renginde halka/iğne.
-  const isNight = isFluidMesh;
-  const compassRing = isNight ? `url(#night-ring-${uId})` : '#ffffff';
+  // Pusula: logonun zemini tema renginin açık-koyu tonlarından gradyan, içinde Storm şimşeği.
   const pusulaSvg = (
-    <svg className={isNight ? 'storm-logo-night' : 'storm-logo-pusula'} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width={width} height={height}>
+    <svg className="storm-logo-pusula" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width={width} height={height}>
       <defs>
         <linearGradient id={`pusula-tile-${uId}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor={isNight ? '#1c2a4a' : pusulaColors.light} />
-          <stop offset="0.55" stopColor={isNight ? '#121c33' : pusulaColors.mid} />
-          <stop offset="1" stopColor={isNight ? '#0a1120' : pusulaColors.dark} />
-        </linearGradient>
-        {/* Gece: ince RGB geçişleri (camgöbeği → mor → pembe) */}
-        <linearGradient id={`night-needle-${uId}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset="0.45" stopColor="#a5f3fc" />
-          <stop offset="1" stopColor="#c4b5fd" />
-        </linearGradient>
-        <linearGradient id={`night-ring-${uId}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#22d3ee" />
-          <stop offset="0.4" stopColor="#818cf8" />
-          <stop offset="0.75" stopColor="#e879f9" />
-          <stop offset="1" stopColor="#34d399" />
+          <stop offset="0" stopColor={pusulaColors.light} />
+          <stop offset="0.55" stopColor={pusulaColors.mid} />
+          <stop offset="1" stopColor={pusulaColors.dark} />
         </linearGradient>
         <radialGradient id={`pusula-gloss-${uId}`} cx="0.3" cy="0.2" r="0.8">
-          <stop offset="0" stopColor={isNight ? '#22d3ee' : '#ffffff'} stopOpacity={isNight ? 0.16 : 0.35} />
+          <stop offset="0" stopColor="#ffffff" stopOpacity="0.35" />
           <stop offset="0.6" stopColor="#ffffff" stopOpacity="0" />
         </radialGradient>
         <filter id={`pusula-needle-shadow-${uId}`} x="-30%" y="-30%" width="160%" height="160%">
-          {isNight
-            ? <feDropShadow dx="0" dy="0" stdDeviation="5" floodColor="#818cf8" floodOpacity="0.6" />
-            : <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor={pusulaColors.dark} floodOpacity="0.45" />}
+          <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor={pusulaColors.dark} floodOpacity="0.45" />
         </filter>
         <clipPath id={`pusula-clip-${uId}`}>
           <rect width="200" height="200" rx="46" />
@@ -264,31 +177,51 @@ export const StormLogo = ({
       <g clipPath={`url(#pusula-clip-${uId})`}>
         <rect width="200" height="200" fill={`url(#pusula-tile-${uId})`} />
         <rect width="200" height="200" fill={`url(#pusula-gloss-${uId})`} />
-        {isNight && <rect x="1.5" y="1.5" width="197" height="197" rx="45" fill="none" stroke="#ffffff" strokeOpacity="0.08" strokeWidth="3" />}
       </g>
-      {/* Pusula halkası, kuzey işareti ve yön noktaları */}
-      <circle cx="100" cy="100" r="70" fill="none" stroke={compassRing} strokeOpacity={isNight ? 0.85 : 0.26} strokeWidth={isNight ? 3 : 2.5} />
-      <path d="M100 18 L107 30 L93 30 Z" fill={isNight ? '#22d3ee' : '#ffffff'} />
-      <g fill={isNight ? '#a5b4fc' : compassRing} fillOpacity={isNight ? 0.8 : 0.6}>
-        <circle cx="170" cy="100" r="4" />
-        <circle cx="100" cy="170" r="4" />
-        <circle cx="30" cy="100" r="4" />
+      <circle cx="100" cy="100" r="70" fill="none" stroke="#ffffff" strokeOpacity="0.26" strokeWidth="2.5" />
+      <path d="M100 18 L107 30 L93 30 Z" fill="#ffffff" />
+      <g fill="#ffffff" fillOpacity="0.6">
+        <circle cx="170" cy="100" r="3.6" />
+        <circle cx="100" cy="170" r="3.6" />
+        <circle cx="30" cy="100" r="3.6" />
       </g>
-      {/* İğne: Storm şimşeği */}
       <g filter={`url(#pusula-needle-shadow-${uId})`}>
-        <path d="M112 40 L66 108 L96 108 L84 160 L136 88 L106 88 Z" fill={isNight ? `url(#night-needle-${uId})` : '#ffffff'} />
+        <path d="M112 40 L66 108 L96 108 L84 160 L136 88 L106 88 Z" fill="#ffffff" />
         <path d="M136 88 L106 88 L112 40 L104 88 Z" fill={pusulaColors.dark} fillOpacity="0.14" />
       </g>
     </svg>
   );
 
-  const svgElement = (isPusula || isFluidMesh) ? pusulaSvg : (
-    <svg className={isFluidMesh ? 'storm-logo-fluid-mesh' : ''} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width={width} height={height}>
+  // Yılbaşı: şimşek yerine kar beyazı zemin üzerinde 3 boyutlu, süslü Yılbaşı Ağacı amblemi.
+  const yilbasiSvg = (
+    <svg className="storm-logo-yilbasi" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width={width} height={height}>
+      <defs>
+        <clipPath id={`yilbasi-clip-${uId}`}>
+          <rect width="200" height="200" rx="46" />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#yilbasi-clip-${uId})`}>
+        <rect width="200" height="200" fill="#ffffff" />
+        <image
+          href={yilbasiTreeLogoImg}
+          x="-20"
+          y="-20"
+          width="240"
+          height="240"
+          preserveAspectRatio="xMidYMid slice"
+        />
+        <rect x="2" y="2" width="196" height="196" rx="44" fill="none" stroke="#ffffff" strokeOpacity="0.8" strokeWidth="4" />
+      </g>
+    </svg>
+  );
+
+  const svgElement = isYilbasi ? yilbasiSvg : isPusula ? pusulaSvg : (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width={width} height={height}>
         <defs>
           <clipPath id={`logo-clip-${uId}`}>
             <rect width="200" height="200" rx="48" />
           </clipPath>
-          {patternContent && !isFluidMesh && currentDesignStyle !== 'pusula' && (
+          {patternContent && currentDesignStyle !== 'pusula' && currentDesignStyle !== 'yilbasi' && (
             <pattern 
               id={patternId} 
               width={patternWidth} 
@@ -301,92 +234,12 @@ export const StormLogo = ({
               {patternContent}
             </pattern>
           )}
-          
-          {/* Logo parlama gradyanı (Sıvı Mesh) */}
-          <linearGradient id={`glass-logo-grad-${uId}`} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.45" />
-            <stop offset="45%" stopColor="#ffffff" stopOpacity="0.18" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-          </linearGradient>
-
-          {/* Fluid Mesh Theme Gradients */}
-          <linearGradient id={`fluid-border-grad-${uId}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={fluidColors.borderGrad[0]} />
-            <stop offset="40%" stopColor={fluidColors.borderGrad[1]} />
-            <stop offset="70%" stopColor={fluidColors.borderGrad[2]} />
-            <stop offset="100%" stopColor={fluidColors.borderGrad[3]} />
-          </linearGradient>
-          <linearGradient id={`fluid-bolt-grad-${uId}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={fluidColors.boltGrad[0]} />
-            <stop offset="40%" stopColor={fluidColors.boltGrad[1]} />
-            <stop offset="100%" stopColor={fluidColors.boltGrad[2]} />
-          </linearGradient>
-          <radialGradient id={`fluid-bg-glow-1-${uId}`} cx="25%" cy="25%" r="65%">
-            <stop offset="0%" stopColor={fluidColors.glow1} stopOpacity="0.45" />
-            <stop offset="100%" stopColor={fluidColors.glow1} stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id={`fluid-bg-glow-2-${uId}`} cx="75%" cy="75%" r="65%">
-            <stop offset="0%" stopColor={fluidColors.glow2} stopOpacity="0.45" />
-            <stop offset="100%" stopColor={fluidColors.glow2} stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id={`fluid-bg-glow-3-${uId}`} cx="50%" cy="50%" r="55%">
-            <stop offset="0%" stopColor={fluidColors.glow3} stopOpacity="0.35" />
-            <stop offset="100%" stopColor={fluidColors.glow3} stopOpacity="0" />
-          </radialGradient>
-          <filter id={`fluid-logo-text-glow-${uId}`} x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="1" stdDeviation="2.5" floodColor={fluidColors.dropShadow} floodOpacity="0.65" />
-          </filter>
-          <filter id={`fluid-bolt-glow-${uId}`} x="-30%" y="-30%" width="160%" height="160%">
-            <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor={fluidColors.dropShadow} floodOpacity="0.5" />
-          </filter>
-          {!downloadMode && (
-            <style>{`
-              @keyframes mesh-logo-blob-1 {
-                0% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
-                50% { transform: translate3d(15px, -15px, 0) scale3d(1.15, 1.15, 1); }
-                100% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
-              }
-              @keyframes mesh-logo-blob-2 {
-                0% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
-                50% { transform: translate3d(-15px, 15px, 0) scale3d(1.12, 1.12, 1); }
-                100% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
-              }
-              .animate-mesh-logo-blob-1 {
-                animation: mesh-logo-blob-1 12s infinite ease-in-out;
-                transform-origin: 50px 50px;
-                will-change: transform;
-              }
-              .animate-mesh-logo-blob-2 {
-                animation: mesh-logo-blob-2 15s infinite ease-in-out;
-                transform-origin: 150px 150px;
-                will-change: transform;
-              }
-            `}</style>
-          )}
         </defs>
 
-        {isFluidMesh ? (
-          <g clipPath={`url(#logo-clip-${uId})`}>
-            {/* Base futuristic mesh canvas backing */}
-            <rect width="200" height="200" fill="#04020a" />
-            
-            {/* Overlay orbiting colorful glowing blob waves */}
-            <circle cx="50" cy="50" r="100" fill={`url(#fluid-bg-glow-1-${uId})`} className={!downloadMode ? "animate-mesh-logo-blob-1" : undefined} />
-            <circle cx="150" cy="150" r="100" fill={`url(#fluid-bg-glow-2-${uId})`} className={!downloadMode ? "animate-mesh-logo-blob-2" : undefined} />
-            <circle cx="100" cy="100" r="80" fill={`url(#fluid-bg-glow-3-${uId})`} />
-
-            {/* Subtle frosted glass glare over the mesh */}
-            <path d="M 0,0 L 200,0 L 200,95 Q 100,125 0,95 Z" fill={`url(#glass-logo-grad-${uId})`} />
-
-            {/* Futuristic glowing multi-stop colorful border line */}
-            <rect width="194" height="194" x="3" y="3" rx="45" fill="none" stroke={`url(#fluid-border-grad-${uId})`} strokeWidth="4.5" />
-          </g>
-        ) : (
-          <rect width="200" height="200" rx="48" fill={fillCol} />
-        )}
+        <rect width="200" height="200" rx="48" fill={fillCol} />
 
         {/* Textured overlay pattern inside the logo background */}
-        {patternContent && !isFluidMesh && currentDesignStyle !== 'pusula' && (
+        {patternContent && currentDesignStyle !== 'pusula' && currentDesignStyle !== 'yilbasi' && (
           <rect width="200" height="200" rx="48" fill={`url(#${patternId})`} />
         )}
 
@@ -394,8 +247,7 @@ export const StormLogo = ({
         <g transform="translate(63.75, 12) scale(1.45)">
           <path 
             d="M28 2 L8 38 L23 38 L15 66 L42 28 L28 28 Z" 
-            fill={isFluidMesh ? `url(#fluid-bolt-grad-${uId})` : "#ffffff"} 
-            filter={isFluidMesh ? `url(#fluid-bolt-glow-${uId})` : undefined}
+            fill="#ffffff" 
           />
         </g>
 
@@ -410,7 +262,6 @@ export const StormLogo = ({
           fontSize="33" 
           fill="#ffffff" 
           letterSpacing="3.5" 
-          filter={isFluidMesh ? `url(#fluid-logo-text-glow-${uId})` : undefined}
         >
           STORM
         </text>
@@ -425,7 +276,6 @@ export const StormLogo = ({
           fill="#ffffff" 
           letterSpacing="2.5" 
           opacity="0.95" 
-          filter={isFluidMesh ? `url(#fluid-logo-text-glow-${uId})` : undefined}
         >
           MUHASEBE
         </text>
@@ -443,16 +293,15 @@ export const StormLogo = ({
   );
 };
 
-export const APP_VERSION = '2.5.8';
+export const APP_VERSION = '2.5.9';
 
 export const CHANGELOG = {
   version: APP_VERSION,
   features: [
-    "Lisans geçmişi, canlı talep sayacı ve son 30, 7 ve 3 gün için renkli uyarılar eklendi.",
-    "Aktif firmalar için yıllık kullanım süresi (lisans) takibi eklendi. Yeni oluşturulan firmalar varsayılan olarak 1 yıllık süreyle başlar.",
-    "Lisans bitimine 30 gün kala uygulama üstünde hatırlatma bandı görünür. Süre dolduğunda çalışma alanı kilitlenir ve kullanıcı doğrudan kurucu paneline yenileme talebi gönderebilir.",
-    "Kurucu panelinde bekleyen yenileme talepleri listelenir; tek tıkla +1 yıl uzatma, özel bitiş tarihi belirleme ve mevcut aktif firmalara toplu 1 yıl tanımlama yapılabilir.",
-    "Kurucu süreyi uzattığında kilit ekranındaki firma oturumu şifre yeniden girilmeden otomatik olarak açılır. İlk doğrulama internet gerektirir. Çevrimdışı kullanım son doğrulamadan itibaren en fazla 24 saattir.",
+    "Yeni Yılbaşı (Kar & Çam) arayüz stili eklendi: kar beyazı açık tema, ferah yeşil ve Noel kırmızısı vurgular, 3 boyutlu Yılbaşı Ağacı logosu, Kardan Noel Baba sahnesi ve süzülen kar taneleri. Sıvı Mesh stili kaldırıldı; Pusula varsayılan olarak korunur.",
+    "Giriş ekranındaki Güncellemeleri Denetle kutusunun altına tek tıkla Yılbaşı arayüzüne geçme ve Pusula'ya dönme kartı eklendi.",
+    "Ayarlar → Profil & Güvenlik bölümüne Lisans Bilgisi kartı eklendi; lisans durumu, bitiş tarihi, kalan gün sayısı ve firma kodu tek bakışta görülebilir.",
+    "Önceden giriş yapılmış cihazlarda eksik firma kaydı otomatik tamamlanır; geçici modül yükleme hatalarında ekran kendi kendine kısa gecikmeyle yeniden dener.",
   ],
   fixes: []
 };
@@ -694,7 +543,14 @@ export const SIDEBAR_PATTERNS = [
 ];
 
 export const changelogData = [
-  { version: "2.5.8", date: "28.12.2026", changes: CHANGELOG.features },
+  { version: "2.5.9", date: "28.12.2026", changes: CHANGELOG.features },
+  { version: "2.5.8", date: "28.12.2026", changes: [
+    "Lisans geçmişi, canlı talep sayacı ve son 30, 7 ve 3 gün için renkli uyarılar eklendi.",
+    "Aktif firmalar için yıllık kullanım süresi (lisans) takibi eklendi. Yeni oluşturulan firmalar varsayılan olarak 1 yıllık süreyle başlar.",
+    "Lisans bitimine 30 gün kala uygulama üstünde hatırlatma bandı görünür. Süre dolduğunda çalışma alanı kilitlenir ve kullanıcı doğrudan kurucu paneline yenileme talebi gönderebilir.",
+    "Kurucu panelinde bekleyen yenileme talepleri listelenir; tek tıkla +1 yıl uzatma, özel bitiş tarihi belirleme ve mevcut aktif firmalara toplu 1 yıl tanımlama yapılabilir.",
+    "Kurucu süreyi uzattığında kilit ekranındaki firma oturumu şifre yeniden girilmeden otomatik olarak açılır. İlk doğrulama internet gerektirir. Çevrimdışı kullanım son doğrulamadan itibaren en fazla 24 saattir.",
+  ] },
   { version: "2.5.7", date: "24.12.2026", changes: [
     "Hızlı Satış, seçili müşterinin para birimini kullanır. Sepet, ödeme ve fiş aynı para biriminde gösterilir.",
     "Dövizli fiyat elle girilebilir veya TL liste fiyatı girilen kurla çevrilebilir. Ürün kartındaki liste fiyatı değişmez.",

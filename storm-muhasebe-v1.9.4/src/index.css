@@ -1,0 +1,458 @@
+@import "tailwindcss";
+
+html {
+  font-size: calc(var(--app-font-size, 16px) * 1.05);
+}
+
+/* Modern Global Webkit Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+/* Sidebar Left-Aligned Scrollbar Utility */
+.sidebar-nav-left-scroll {
+  direction: rtl;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.sidebar-nav-left-scroll > * {
+  direction: ltr;
+}
+
+.sidebar-nav-left-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.sidebar-nav-left-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-nav-left-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 9999px;
+}
+
+.sidebar-nav-left-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-500, rgba(255, 255, 255, 0.5));
+}
+
+.sidebar-light .sidebar-nav-left-scroll {
+  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+}
+
+.sidebar-light .sidebar-nav-left-scroll::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.sidebar-light .sidebar-nav-left-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.4);
+}
+
+/* Dashboard Widget Header Strip - Matching Left Sidebar Theme & Accent */
+.dashboard-widget-header {
+  background-color: #2b2d35 !important;
+  background: #2b2d35 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-left: 4px solid var(--accent-500, #0ea5e9) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2) !important;
+}
+
+.dashboard-widget-header *,
+.dashboard-widget-header span,
+.dashboard-widget-header p,
+.dashboard-widget-header h1,
+.dashboard-widget-header h2,
+.dashboard-widget-header h3,
+.dashboard-widget-header h4,
+.dashboard-widget-header div {
+  color: #ffffff !important;
+}
+
+@theme {
+  --color-teal-50: var(--accent-50);
+  --color-teal-100: var(--accent-100);
+  --color-teal-200: var(--accent-200);
+  --color-teal-300: var(--accent-300);
+  --color-teal-400: var(--accent-400);
+  --color-teal-500: var(--accent-500);
+  --color-teal-600: var(--accent-600);
+  --color-teal-700: var(--accent-700);
+  --color-teal-800: var(--accent-800);
+  --color-teal-900: var(--accent-900);
+  --color-teal-950: var(--accent-950);
+}
+
+/* 
+  =========================================
+  HIGH FIDELITY LIGHT THEME OVERRIDES (SCOPED)
+  =========================================
+*/
+
+/* 
+  =========================================
+  HIGH-FIDELITY BARKOD VE SVG ÇIKTI OPTİMİZASYONU
+  =========================================
+*/
+.barcode-svg-container svg, 
+.barcode-svg-container img {
+  shape-rendering: crispEdges !important;
+  image-rendering: pixelated !important;
+  image-rendering: crisp-edges !important;
+  max-width: 100% !important;
+  height: auto !important;
+}
+
+.barcode-svg-container svg * {
+  shape-rendering: crispEdges !important;
+  vector-effect: non-scaling-stroke !important;
+}
+
+/* 
+  =========================================
+  PRISTINE TEXT COLORS FOR PRINT & BARCODE TEMPLATES
+  =========================================
+*/
+#printable-barcode-content .text-white,
+#printable-qr-label .text-white,
+.print-template-preview .text-white {
+  color: #ffffff !important;
+}
+
+.print-template-preview .text-white\/95,
+.print-template-preview .text-white\/90,
+#printable-barcode-content .text-white\/95,
+#printable-barcode-content .text-white\/90 {
+  color: rgba(255, 255, 255, 0.95) !important;
+}
+
+.print-template-preview .text-white\/80 {
+  color: rgba(255, 255, 255, 0.8) !important;
+}
+
+.print-template-preview .text-white\/70 {
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+
+.print-template-preview .text-white\/60 {
+  color: rgba(255, 255, 255, 0.6) !important;
+}
+
+.print-template-preview .text-white\/50 {
+  color: rgba(255, 255, 255, 0.5) !important;
+}
+
+/* 
+  =========================================
+  DARK PANEL / SIDEBAR INPUT & SELECT THEME OVERRIDES
+  =========================================
+*/
+.dark-panel input,
+.dark-panel select,
+.dark-panel textarea {
+  background-color: #121212 !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 10px !important;
+}
+
+.dark-panel input:focus,
+.dark-panel select:focus,
+.dark-panel textarea:focus {
+  background-color: #161616 !important;
+  border-color: var(--color-teal-500) !important;
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.2) !important;
+}
+
+.dark-panel input::placeholder,
+.dark-panel textarea::placeholder {
+  color: rgba(255, 255, 255, 0.35) !important;
+  opacity: 1 !important;
+}
+
+.dark-panel select option {
+  background-color: #121212 !important;
+  color: #ffffff !important;
+}
+
+/* 
+  =========================================
+  HIGH-FIDELITY PRINTABLE INVOICE / LEDGER OVERRIDES
+  =========================================
+*/
+@media print {
+  #printable-invoice-content {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+#printable-invoice-content .text-white\/95,
+#printable-invoice-content .text-white\/90,
+#printable-invoice-content .text-white {
+  color: #0f172a !important;
+}
+
+#printable-invoice-content .text-white\/80 {
+  color: #1e293b !important;
+}
+
+#printable-invoice-content .text-white\/70,
+#printable-invoice-content .text-white\/60 {
+  color: #334155 !important;
+}
+
+#printable-invoice-content .text-white\/50,
+#printable-invoice-content .text-white\/40,
+#printable-invoice-content .text-white\/30 {
+  color: #475569 !important;
+}
+
+#printable-invoice-content .text-white\/20 {
+  color: #94a3b8 !important;
+}
+
+#printable-invoice-content .text-teal-400 {
+  color: #0d9488 !important;
+}
+
+#printable-invoice-content .text-red-400 {
+  color: #dc2626 !important;
+}
+
+#printable-invoice-content .border-white\/5,
+#printable-invoice-content .border-white\/10 {
+  border-color: #e2e8f0 !important;
+}
+
+#printable-invoice-content .bg-white\/\[0\.02\],
+#printable-invoice-content .bg-white\/\[0\.01\] {
+  background-color: #f8fafc !important;
+}
+
+}
+/* LIGHT THEME (Modern Klasik) */
+@theme {
+  --animate-slide-up: slide-up 0.3s ease-out;
+  @keyframes slide-up {
+    from {
+      opacity: 0;
+      transform: translateY(20px) scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+}
+
+/* Explicit Currency Dark Capsule Overrides */
+
+.currency-dark-capsule {
+  background-color: #181a22 !important;
+  background: #181a22 !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+}
+
+.currency-dark-capsule button {
+  color: #ffffff !important;
+}
+
+/* 
+  =========================================
+  POS TERMINAL UNIFIED HIGH-LEGIBILITY STYLES
+  =========================================
+*/
+.pos-terminal-wrapper {
+  background-color: #020617 !important;
+  color: #ffffff !important;
+}
+
+/* Force dark container background for all POS elements */
+.pos-terminal-wrapper div.bg-slate-900 {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+  border-color: #334155 !important;
+}
+
+.pos-terminal-wrapper div.bg-slate-950 {
+  background-color: #020617 !important;
+  color: #ffffff !important;
+  border-color: #334155 !important;
+}
+
+.pos-terminal-wrapper div.bg-slate-800 {
+  background-color: #1e293b !important;
+  color: #ffffff !important;
+  border-color: #334155 !important;
+}
+
+/* Force dark button backgrounds */
+.pos-terminal-wrapper button.bg-slate-800,
+.pos-terminal-wrapper button.bg-slate-800\/90 {
+  background-color: #1e293b !important;
+  color: #ffffff !important;
+  border-color: #334155 !important;
+}
+
+.pos-terminal-wrapper button.bg-slate-900 {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+}
+
+/* High-contrast badges inside POS */
+.pos-terminal-wrapper .bg-teal-500\/20 {
+  background-color: rgba(20, 184, 166, 0.25) !important;
+  color: #2dd4bf !important;
+  border: 1px solid rgba(45, 212, 191, 0.6) !important;
+}
+
+.pos-terminal-wrapper .bg-amber-500\/20 {
+  background-color: rgba(245, 158, 11, 0.25) !important;
+  color: #f59e0b !important;
+  border: 1px solid rgba(251, 191, 36, 0.6) !important;
+}
+
+.pos-terminal-wrapper .bg-red-500\/20 {
+  background-color: rgba(239, 68, 68, 0.25) !important;
+  color: #f87171 !important;
+  border: 1px solid rgba(248, 113, 113, 0.6) !important;
+}
+
+/* High contrast inputs inside POS */
+.pos-terminal-wrapper input,
+.pos-terminal-wrapper select {
+  background-color: #020617 !important;
+  color: #ffffff !important;
+  border-color: #475569 !important;
+}
+
+.pos-terminal-wrapper input::placeholder {
+  color: #94a3b8 !important;
+  opacity: 1 !important;
+}
+
+/* All headings, labels, spans, paragraphs, strong and inputs inside POS Terminal MUST be bright high contrast regardless of active theme */
+.pos-terminal-wrapper,
+.pos-terminal-wrapper label,
+.pos-terminal-wrapper span,
+.pos-terminal-wrapper p,
+.pos-terminal-wrapper div,
+.pos-terminal-wrapper strong,
+.pos-terminal-wrapper b,
+.pos-terminal-wrapper h1,
+.pos-terminal-wrapper h2,
+.pos-terminal-wrapper h3,
+.pos-terminal-wrapper h4,
+.pos-terminal-wrapper h5,
+.pos-terminal-wrapper h6 {
+  color: #ffffff !important;
+}
+
+/* Explicit color exceptions for accent texts */
+.pos-terminal-wrapper .text-teal-400 {
+  color: #2dd4bf !important;
+}
+.pos-terminal-wrapper .text-teal-300 {
+  color: #5eead4 !important;
+}
+.pos-terminal-wrapper .text-amber-300 {
+  color: #fcd34d !important;
+}
+.pos-terminal-wrapper .text-amber-400 {
+  color: #fbbf24 !important;
+}
+.pos-terminal-wrapper .text-red-400 {
+  color: #f87171 !important;
+}
+.pos-terminal-wrapper .text-slate-300 {
+  color: #cbd5e1 !important;
+}
+.pos-terminal-wrapper .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+/* Inputs & Placeholders inside POS Terminal */
+.pos-terminal-wrapper input,
+.pos-terminal-wrapper select {
+  background-color: #020617 !important;
+  color: #ffffff !important;
+  border-color: #475569 !important;
+}
+
+.pos-terminal-wrapper input::placeholder {
+  color: #94a3b8 !important;
+  opacity: 1 !important;
+}
+
+.pos-number-input {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  color: #ffffff !important;
+}
+
+/* Chrome/Safari/Edge hide number spinner arrows for clean POS UI */
+.pos-number-input::-webkit-outer-spin-button,
+.pos-number-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.pos-number-input[type=number] {
+  -moz-appearance: textfield;
+}
+
+/* Sayfa içinden açılan pencereler (fatura, cari vb.) sol menünün altında kalmasın:
+   ana alan bir pencere içerdiği sürece menünün üstüne çıkar (tüm tasarım stilleri) */
+main:has(> * .fixed.inset-0),
+main:has(.fixed.inset-0[class*="z-"]) {
+  z-index: 60 !important;
+}
+
+/* Telefondaki pratik satış/tahsilat ekranlarında kutu içindeki saydam arama alanı: çerçeveyi dış kutu çizer */
+.mobile-quick input.bg-transparent.bg-transparent {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Storm AI yüzen düğmesi, sayfa içinden açılan bir pencere (tam ekran örtü ya da modal diyalog)
+   açıkken gizlenir: pencerelerin alanlarının (not, kaydet düğmesi) üstüne binmesin */
+body:has(main .fixed.inset-0, [aria-modal="true"]:not(.storm-ai-fab *)) .storm-ai-fab {
+  display: none !important;
+}
+
+/* iPhone / iPad: Safari, yazısı 16 pikselden küçük bir kutuya dokununca sayfayı kendiliğinden
+   büyütür ve büyük bırakır (varsayılan küçük yazıda her alana dokunuşta ekran yakınlaşıyordu).
+   Yalnızca iOS'ta giriş alanlarının yazısı en az 16 piksel tutulur; diğer cihazlar etkilenmez. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
+/* Kasa & Banka: sağdan açılan hesap detayı */
+@keyframes storm-slide-in-right {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.animate-slide-in-right {
+  animation: storm-slide-in-right 0.22s ease-out;
+}

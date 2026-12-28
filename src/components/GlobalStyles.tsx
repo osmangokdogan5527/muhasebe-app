@@ -14,7 +14,7 @@ export const GlobalStyles: React.FC<GlobalStylesProps> = ({ themeCssRules, bodyP
           ${themeCssRules}
         }
 
-        /* Sıvı Mesh tasarım stili src/styles/sivimesh.css dosyasındadır. */
+        /* Yılbaşı tasarım stili src/styles/yilbasi.css dosyasındadır. */
 
         @keyframes mesh-logo-blob-1 {
           0% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }

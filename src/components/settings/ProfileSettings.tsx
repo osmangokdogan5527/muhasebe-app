@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { User, ShieldCheck, Download, Upload, FolderOpen, RotateCcw, Shield } from 'lucide-react';
+import { User, ShieldCheck, Download, Upload, FolderOpen, RotateCcw, Shield, CalendarCheck } from 'lucide-react';
+import { FirmLicenseState, formatLicenseDate } from '../../admin/licenseService';
+import { warningTone } from '../../admin/licensePolicy';
 
 export interface ProfileSettingsProps {
   profileName: string;
@@ -20,6 +22,8 @@ export interface ProfileSettingsProps {
   backupMessage: { text: string; type: 'success' | 'error' } | null;
   setResetModalOpen: (open: boolean) => void;
   onOpenBackupWizard?: () => void;
+  firmLicense?: FirmLicenseState | null;
+  firmCode?: string;
 }
 
 export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
@@ -40,11 +44,121 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
   handleOpenBackupFolder,
   backupMessage,
   setResetModalOpen,
-  onOpenBackupWizard
+  onOpenBackupWizard,
+  firmLicense,
+  firmCode,
 }) => {
   const [currentPassword, setCurrentPassword] = useState('');
+
+  const licenseBadge = (() => {
+    if (!firmLicense) {
+      return {
+        label: 'Doğrulanıyor',
+        toneCls: 'text-white/70 bg-white/10 border-white/15',
+        iconCls: 'bg-white/10 text-white/70',
+      };
+    }
+    if (firmLicense.status === 'unlimited') {
+      return {
+        label: 'Süresiz Lisans',
+        toneCls: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25',
+        iconCls: 'bg-emerald-500/10 text-emerald-500',
+      };
+    }
+    if (firmLicense.status === 'expired') {
+      return {
+        label: 'Süresi Doldu',
+        toneCls: 'text-rose-400 bg-rose-500/10 border-rose-500/25',
+        iconCls: 'bg-rose-500/10 text-rose-500',
+      };
+    }
+    if (firmLicense.status === 'expiring_soon' && firmLicense.daysRemaining !== null) {
+      const tone = warningTone(firmLicense.daysRemaining);
+      if (tone === 'red') {
+        return {
+          label: `Son ${firmLicense.daysRemaining} gün`,
+          toneCls: 'text-rose-400 bg-rose-500/10 border-rose-500/25',
+          iconCls: 'bg-rose-500/10 text-rose-500',
+        };
+      }
+      if (tone === 'orange') {
+        return {
+          label: `Son ${firmLicense.daysRemaining} gün`,
+          toneCls: 'text-orange-400 bg-orange-500/10 border-orange-500/25',
+          iconCls: 'bg-orange-500/10 text-orange-500',
+        };
+      }
+      return {
+        label: `Son ${firmLicense.daysRemaining} gün`,
+        toneCls: 'text-amber-400 bg-amber-500/10 border-amber-500/25',
+        iconCls: 'bg-amber-500/10 text-amber-500',
+      };
+    }
+    return {
+      label: 'Aktif',
+      toneCls: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25',
+      iconCls: 'bg-emerald-500/10 text-emerald-500',
+    };
+  })();
+
   return (
 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-fade-in">
+            {/* Lisans Bilgisi */}
+            <div className="bg-white/5 p-6 rounded-2xl border border-white/10 shadow-sm md:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${licenseBadge.iconCls}`}>
+                    <CalendarCheck size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white uppercase tracking-wider">Lisans Bilgisi</h3>
+                    <p className="text-xs text-white/50 mt-0.5">Firmanızın yıllık kullanım süresi ve erişim durumu</p>
+                  </div>
+                </div>
+                <span className={`px-3 py-1 rounded-lg border text-xs font-bold tabular-nums ${licenseBadge.toneCls}`}>
+                  {licenseBadge.label}
+                </span>
+              </div>
+
+              <div className="mt-4 pt-4 border-t border-white/10 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm text-white/80 tabular-nums">
+                {firmLicense ? (
+                  <>
+                    <span>
+                      <span className="text-white/50">Bitiş: </span>
+                      <strong className="font-bold text-white">{formatLicenseDate(firmLicense.expiresAtMs)}</strong>
+                    </span>
+                    {firmLicense.status !== 'unlimited' && firmLicense.daysRemaining !== null && (
+                      <>
+                        <span aria-hidden="true" className="text-white/30">·</span>
+                        <span>
+                          <span className="text-white/50">Kalan süre: </span>
+                          <strong className="font-bold text-white">{firmLicense.daysRemaining} gün</strong>
+                        </span>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-white/60">Lisans bilgisi sunucudan doğrulanıyor…</span>
+                )}
+                {firmCode && (
+                  <>
+                    <span aria-hidden="true" className="text-white/30">·</span>
+                    <span>
+                      <span className="text-white/50">Firma kodu: </span>
+                      <strong className="font-semibold text-white/90">{firmCode}</strong>
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {firmLicense?.licenseNote && (
+                <p className="mt-2.5 text-xs text-white/60">
+                  <span className="text-white/40">Not: </span>
+                  {firmLicense.licenseNote}
+                </p>
+              )}
+            </div>
+
             {/* Card 5: Kullanıcı Profil Ayarları */}
             <div className="bg-white/5 p-6 rounded-2xl border border-white/10 shadow-sm flex flex-col justify-between md:col-span-2">
               <div>

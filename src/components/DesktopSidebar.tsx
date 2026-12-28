@@ -1,4 +1,5 @@
 import { StormBrand } from './StormBrand';
+import { YilbasiSidebarScene } from './YilbasiDecor';
 import React from 'react';
 import { Repeat, LogOut, Lock, ChevronDown, MessageSquare, ShieldCheck, UserCheck, DatabaseBackup } from 'lucide-react';
 import { StormLogo, StormIconWrapper, TAB_DEFS, SIDEBAR_BG_PRESETS } from '../constants';
@@ -92,7 +93,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         {/* Sidebar Brand Logo Header */}
         <div className={`pt-5 pb-4 transition-all duration-500 ease-in-out flex items-center justify-between relative z-10 px-6`}>
           <div className="flex items-center justify-center min-w-0 flex-1">
-            {isPusula || designStyle === 'fluid-mesh' ? (
+            {isPusula || designStyle === 'yilbasi' ? (
               <StormBrand activeLogoTheme={activeLogoTheme} activeTheme={activeTheme} designStyle={designStyle} />
             ) : (
               <StormLogo className="w-36 h-auto mx-auto" logoTheme={activeLogoTheme} theme={activeTheme} sidebarPattern={sidebarPattern} sidebarPatternOpacity={sidebarPatternOpacity} designStyle={designStyle} sidebarBg={sidebarBg} />
@@ -221,6 +222,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               })}
           </div>
         </nav>
+
+        {designStyle === 'yilbasi' && <YilbasiSidebarScene />}
 
         {/* Sidebar User & Cloud Sync Info Footer */}
         <div className={`p-3 mt-auto space-y-2 transition-all duration-500 ease-in-out px-3`}>

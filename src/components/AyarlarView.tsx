@@ -8,6 +8,7 @@ import { GeneralSettings } from './settings/GeneralSettings';
 import { UsersSettings } from '../users/UsersSettings';
 import type { StaffSession } from '../users/useStaffSession';
 import type { StaffActions } from '../users/staffUsers';
+import type { FirmLicenseState } from '../admin/licenseService';
 import React, { useState } from 'react';
 import { 
   Palette, 
@@ -125,6 +126,8 @@ export interface AyarlarViewProps {
   staff?: StaffSession;
   /** Eski tek PIN'li ayarlardan türetilen, yeni çalışan için varsayılan yetkiler */
   staffLegacyDefaults?: { allowedTabs: string[]; actions: StaffActions };
+  firmLicense?: FirmLicenseState | null;
+  firmCode?: string;
 }
 
 export default function AyarlarView({
@@ -191,7 +194,9 @@ export default function AyarlarView({
   setShortcuts,
   onOpenBackupWizard,
   staff,
-  staffLegacyDefaults
+  staffLegacyDefaults,
+  firmLicense,
+  firmCode,
 }: AyarlarViewProps) {
   const staffSystemActive = !!staff?.systemActive;
   // Kullanıcı yönetimi yalnızca sınırsız sahipte (sınırlı sahip kendine yetki veremesin)
@@ -536,6 +541,8 @@ export default function AyarlarView({
             backupMessage={backupMessage}
             setResetModalOpen={setResetModalOpen}
             onOpenBackupWizard={onOpenBackupWizard}
+            firmLicense={firmLicense}
+            firmCode={firmCode}
           />
         )}
         {settingsSubTab === 'documents' && <DocumentSettings />}

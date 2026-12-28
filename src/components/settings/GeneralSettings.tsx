@@ -163,7 +163,7 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {[
                       { id: 'pusula', name: 'Pusula (Canlı)', badge: 'Varsayılan', dot: 'bg-gradient-to-br from-sky-400 via-indigo-500 to-fuchsia-500' },
-                      { id: 'fluid-mesh', name: 'Sıvı Mesh (Gece Mavisi)', badge: 'Koyu & Sakin', dot: 'bg-gradient-to-r from-slate-700 to-blue-900' },
+                      { id: 'yilbasi', name: 'Yılbaşı (Kar & Çam)', badge: 'Beyaz · Yeşil & Kırmızı', dot: 'bg-gradient-to-br from-emerald-500 via-white to-red-500' },
                     ].map((styleOpt) => {
                       const isSelected = designStyle === styleOpt.id;
                       return (

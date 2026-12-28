@@ -1,0 +1,396 @@
+/* =========================================================================
+   YILBAŞI — Kar Beyazı, Açık Yeşil & Kırmızı Neşeli Kış Tasarım Stili
+   -------------------------------------------------------------------------
+   Pusula'nın ferah beyaz açık tema altyapısını devralır (pusula.css) ve
+   üstüne berrak kar beyazı zemin, ferah açık çam-zümrüt yeşili ve Noel
+   kırmızısı vurgular, kar tanesi animasyonları ve 3 boyutlu kardan Noel Baba
+   / yılbaşı ağacı sahneleri ekler.
+   Yalnızca [data-design-style="yilbasi"] altında etkindir; Pusula'yı
+   ve yazdırma (.print-paper-sheet) belgelerini etkilemez.
+   ========================================================================= */
+
+[data-design-style="yilbasi"] {
+  --y-green-soft: #d1fae5;
+  --y-green-light: #34d399;
+  --y-green: #10b981;
+  --y-green-mid: #059669;
+  --y-green-deep: #047857;
+  --y-red-soft: #ffe4e6;
+  --y-red-light: #fb7185;
+  --y-red: #e11d48;
+  --y-red-deep: #be123c;
+  --y-gold: #f59e0b;
+
+  /* Pusula açık tema değişkenlerinin Kar Beyazı + Açık Yeşil & Kırmızı karşılıkları */
+  --k-bg: #f6fbf8;
+  --k-bg-deep: #ecf6f0;
+  --k-surface: #ffffff;
+  --k-surface-2: #f3faf6;
+  --k-surface-3: #e8f5ee;
+  --k-border: #d7ebe0;
+  --k-border-strong: #badbc9;
+  --k-text: #0f241b;
+  --k-text-2: #2b453a;
+  --k-text-3: #516f62;
+  --k-text-4: #7d9a8d;
+  --k-shadow-sm: 0 1px 2px rgba(4, 120, 87, 0.05);
+  --k-shadow: 0 1px 2px rgba(4, 120, 87, 0.05), 0 6px 18px -6px rgba(4, 120, 87, 0.09);
+  --k-shadow-lg: 0 4px 10px rgba(4, 120, 87, 0.06), 0 18px 40px -14px rgba(4, 120, 87, 0.16);
+  --k-shadow-xl: 0 24px 64px -16px rgba(15, 36, 27, 0.24);
+  --k-ring: 0 0 0 3px rgba(16, 185, 129, 0.22);
+  --k-grad: linear-gradient(135deg, #10b981 0%, #059669 56%, #047857 100%);
+  /* Kart üst şeridi: ferah açık yeşil — kar beyazı — Noel kırmızısı */
+  --k-grad-soft: linear-gradient(90deg, #34d399 0%, #10b981 47%, #ffffff 47%, #ffffff 53%, #fb7185 53%, #e11d48 100%);
+  --k-accent-soft: #ecfdf5;
+  --k-accent-soft-2: #d1fae5;
+  --k-accent-text: #047857;
+  --k-pos: #047857;
+  --k-pos-bg: #ecfdf5;
+  --k-pos-border: #a7f3d0;
+  --k-neg: #e11d48;
+  --k-neg-bg: #fff1f2;
+  --k-neg-border: #fecdd3;
+  --k-warn: #b45309;
+  --k-warn-bg: #fffbeb;
+  --k-warn-border: #fde68a;
+  --k-info: #0284c7;
+  --k-info-bg: #f0f9ff;
+  --k-info-border: #bae6fd;
+  color: var(--k-text-2) !important;
+  color-scheme: light;
+}
+
+/* ---------------------------------------------------------------------
+   1. KAR BEYAZI ZEMİN — açık yeşil & açık kırmızı ferah kış ışıkları
+   --------------------------------------------------------------------- */
+[data-design-style="yilbasi"] body,
+body:has([data-design-style="yilbasi"]),
+[data-design-style="yilbasi"].min-h-screen,
+[data-design-style="yilbasi"].bg-\[\#050505\] {
+  background-color: #f6fbf8 !important;
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(16, 185, 129, 0.09) 1px, transparent 0),
+    radial-gradient(980px 460px at 100% -10%, rgba(52, 211, 153, 0.2), transparent 62%),
+    radial-gradient(820px 460px at -10% 108%, rgba(251, 113, 133, 0.15), transparent 60%),
+    radial-gradient(640px 360px at 52% 0%, rgba(255, 255, 255, 0.94), transparent 72%) !important;
+  background-size: 24px 24px, auto, auto, auto !important;
+  background-attachment: fixed !important;
+  color: var(--k-text-2) !important;
+}
+
+[data-design-style="yilbasi"] ::selection {
+  background: rgba(225, 29, 72, 0.16);
+  color: #0f241b;
+}
+
+/* ---------------------------------------------------------------------
+   2. SOL / SAĞ / ÜST MENÜ — ferah açık zümrüt yeşili + cam kar parıltısı
+   --------------------------------------------------------------------- */
+[data-design-style="yilbasi"] aside {
+  background: linear-gradient(164deg, #10b981 0%, #059669 52%, #047857 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.34) !important;
+  border-radius: 28px !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 24px 48px -18px rgba(4, 120, 87, 0.45),
+    0 8px 20px -10px rgba(225, 29, 72, 0.12) !important;
+  color: #ffffff !important;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* Kar parlaklığı halkaları */
+[data-design-style="yilbasi"] aside::before {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.26) 0%, transparent 68%) !important;
+}
+
+[data-design-style="yilbasi"] aside::after {
+  background: radial-gradient(circle, rgba(254, 205, 211, 0.22) 0%, transparent 70%) !important;
+}
+
+/* Marka alanı: 3 boyutlu kar beyazı yılbaşı ağacı simgesi */
+[data-design-style="yilbasi"] .pusula-brand > div:first-child {
+  background: #ffffff !important;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.85),
+    0 8px 18px -6px rgba(15, 36, 27, 0.32) !important;
+}
+
+/* Etkin menü öğesi: kar beyazı kapsül + Noel kırmızısı ikon kutusu */
+[data-design-style="yilbasi"] aside nav button[style*="background-color"] {
+  background: #ffffff !important;
+  color: #064e3b !important;
+  box-shadow: 0 10px 24px -10px rgba(6, 78, 59, 0.34) !important;
+}
+
+[data-design-style="yilbasi"] aside nav button[style*="background-color"] :is(span, svg) {
+  color: #064e3b !important;
+}
+
+[data-design-style="yilbasi"] aside nav button[style*="background-color"] .storm-icon-wrapper {
+  background: linear-gradient(135deg, #fb7185 0%, #ef4444 55%, #dc2626 100%) !important;
+  box-shadow: 0 6px 14px -5px rgba(220, 38, 38, 0.6) !important;
+}
+
+[data-design-style="yilbasi"] aside nav button[style*="background-color"] .storm-icon-wrapper svg {
+  color: #ffffff !important;
+}
+
+/* Yan menü altındaki tam çerçeve 3D Kardan Noel Baba & Yılbaşı Ağacı kartı */
+.yilbasi-sidebar-scene {
+  margin: 0.45rem 0.85rem 0.2rem;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.86);
+  box-shadow:
+    0 12px 26px -10px rgba(6, 78, 59, 0.42),
+    0 2px 6px rgba(15, 36, 27, 0.14);
+  padding: 0;
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.yilbasi-sidebar-scene-badge {
+  position: absolute;
+  top: 0.42rem;
+  right: 0.45rem;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #f43f5e, #dc2626);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  border-radius: 9999px;
+  padding: 0.12rem 0.5rem;
+  line-height: 1.3;
+  box-shadow: 0 4px 10px -3px rgba(185, 28, 28, 0.55);
+  z-index: 2;
+}
+
+/* ---------------------------------------------------------------------
+   3. SAYFA BAŞLIK BANDI — ferah açık yeşil + zarif Noel kırmızısı aksiyon
+   --------------------------------------------------------------------- */
+[data-design-style="yilbasi"] main > div > div.max-w-7xl > div > div:first-child:is([class*="rounded-"]) {
+  background:
+    radial-gradient(420px 220px at 100% 0%, rgba(255, 255, 255, 0.28), transparent 68%),
+    radial-gradient(320px 180px at 8% 120%, rgba(254, 205, 211, 0.28), transparent 70%),
+    linear-gradient(135deg, #10b981 0%, #059669 58%, #047857 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  border-radius: 26px !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 20px 40px -22px rgba(4, 120, 87, 0.58) !important;
+}
+
+/* Başlık bandı içindeki ana buton: kar beyazı zemin, Noel kırmızısı vurgu */
+[data-design-style="yilbasi"] main > div > div.max-w-7xl > div > div:first-child:is([class*="rounded-"]) button:is([class~="bg-teal-500"], [class~="bg-teal-600"], [class~="bg-sky-500"], [class~="bg-sky-600"], [class~="bg-indigo-600"], [class~="bg-blue-600"], [class~="bg-emerald-600"]),
+[data-design-style="yilbasi"] main > div > div.max-w-7xl > div > div:first-child:is([class*="rounded-"]) button[style*="background-color: var(--accent"] {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  box-shadow: 0 10px 22px -10px rgba(6, 78, 59, 0.32) !important;
+}
+
+[data-design-style="yilbasi"] main > div > div.max-w-7xl > div > div:first-child:is([class*="rounded-"]) button:is([class~="bg-teal-500"], [class~="bg-teal-600"], [class~="bg-sky-500"], [class~="bg-sky-600"], [class~="bg-indigo-600"], [class~="bg-blue-600"], [class~="bg-emerald-600"]),
+[data-design-style="yilbasi"] main > div > div.max-w-7xl > div > div:first-child:is([class*="rounded-"]) button:is([class~="bg-teal-500"], [class~="bg-teal-600"], [class~="bg-sky-500"], [class~="bg-sky-600"], [class~="bg-indigo-600"], [class~="bg-blue-600"], [class~="bg-emerald-600"]) :is(span, svg, div),
+[data-design-style="yilbasi"] main > div > div.max-w-7xl > div > div:first-child:is([class*="rounded-"]) button[style*="background-color: var(--accent"] * {
+  color: #e11d48 !important;
+}
+
+/* ---------------------------------------------------------------------
+   4. KARTLAR, TABLOLAR, ROZETLER & PENCERELER
+   --------------------------------------------------------------------- */
+[data-design-style="yilbasi"] main :is(.space-y-4, .space-y-6, .space-y-8, .grid) > :is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl):is(
+  .bg-white, .bg-\[\#ffffff\], .bg-\[\#0c0c0c\], .bg-\[\#0a0a0a\], .bg-\[\#111111\], .bg-\[\#121316\], .bg-\[\#0b0c0e\],
+  .bg-zinc-950, .bg-zinc-900, .bg-slate-900, .bg-slate-950
+):not(div.max-w-7xl > div > div:first-child):not(button) {
+  background-color: #ffffff !important;
+  background-image: var(--k-grad-soft) !important;
+  border-color: #d7ebe0 !important;
+}
+
+/* Tablo başlığı: açık kar-nane şerit; satır hover: yumuşak kırmızı çizgi */
+[data-design-style="yilbasi"] thead,
+[data-design-style="yilbasi"] thead tr,
+[data-design-style="yilbasi"] th {
+  background-color: #eefaf3 !important;
+  color: #065f46 !important;
+}
+
+[data-design-style="yilbasi"] tbody tr:hover {
+  background-color: #fff6f7 !important;
+  box-shadow: inset 3px 0 0 #e11d48;
+}
+
+/* Pencere (modal) başlıkları: ferah açık yeşil gradyan */
+[data-design-style="yilbasi"] .fixed.inset-0 > :is(div, form) > div:first-child:is(.border-b, [class*="border-b"]),
+html[data-design-style="yilbasi"] .storm-doc-modal > div:first-child,
+html[data-design-style="yilbasi"] :is(.fixed.inset-0.z-\[135\]) > div > div:first-child {
+  background: linear-gradient(135deg, #10b981 0%, #059669 60%, #047857 100%) !important;
+  box-shadow: inset 0 -2px 0 rgba(251, 113, 133, 0.75) !important;
+}
+
+/* Ana butonlar: ferah açık yeşil gradyan */
+[data-design-style="yilbasi"] button:is([class~="bg-teal-500"], [class~="bg-teal-600"], [class~="bg-sky-500"], [class~="bg-sky-600"], [class~="bg-indigo-600"], [class~="bg-blue-600"]) {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+  box-shadow: 0 10px 22px -12px rgba(4, 120, 87, 0.65) !important;
+}
+
+[data-design-style="yilbasi"] main :is(div, span):is(.w-8, .w-9, .w-10, .w-11, .w-12):is(.h-8, .h-9, .h-10, .h-11, .h-12):has(> svg:only-child),
+[data-design-style="yilbasi"] main :is(div, span):is(.p-1\.5, .p-2, .p-2\.5, .p-3):is([class*="bg-"][class*="/10"], [class*="bg-"][class*="/15"], [class*="bg-"][class*="/20"]):has(> svg:only-child) {
+  background: linear-gradient(135deg, #34d399 0%, #059669 100%) !important;
+  box-shadow: 0 8px 16px -8px rgba(5, 150, 105, 0.5) !important;
+}
+
+/* Kırmızı / gül rozetler canlı Noel kırmızısı kalır */
+[data-design-style="yilbasi"] main :is(div, span):has(> svg:only-child):is([class*="bg-red-"], [class*="bg-rose-"]):is(.p-1\.5, .p-2, .p-2\.5, .p-3, .w-8, .w-9, .w-10, .w-11, .w-12) {
+  background: linear-gradient(135deg, #fb7185 0%, #ef4444 55%, #dc2626 100%) !important;
+  box-shadow: 0 8px 16px -8px rgba(225, 29, 72, 0.55) !important;
+}
+
+/* Telefon üst çubuğu & mobil marka şeridi */
+[data-design-style="yilbasi"] .app-mobile-header,
+[data-design-style="yilbasi"] .storm-mobile-brand,
+[data-design-style="yilbasi"] main .md\:hidden.bg-\[\#070709\] > div:first-child > div:first-child {
+  background: linear-gradient(135deg, #10b981 0%, #059669 60%, #047857 100%) !important;
+  box-shadow: 0 14px 30px -16px rgba(4, 120, 87, 0.52) !important;
+}
+
+[data-design-style="yilbasi"] ::-webkit-scrollbar-thumb {
+  background: #b0dcc5 !important;
+}
+
+[data-design-style="yilbasi"] ::-webkit-scrollbar-thumb:hover {
+  background: #7ec7a3 !important;
+}
+
+/* ---------------------------------------------------------------------
+   5. GİRİŞ EKRANI MARKA PANELİ — Tam Çerçeve 3D Kardan Noel Baba & Ağaç
+   --------------------------------------------------------------------- */
+main[data-design-style="yilbasi"] .pusula-auth-hero-inner {
+  background:
+    radial-gradient(480px 320px at 105% -5%, rgba(255, 255, 255, 0.3), transparent 65%),
+    radial-gradient(420px 300px at -15% 110%, rgba(254, 205, 211, 0.24), transparent 65%),
+    linear-gradient(156deg, #10b981 0%, #059669 52%, #047857 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 30px 60px -24px rgba(4, 120, 87, 0.55) !important;
+}
+
+main[data-design-style="yilbasi"] .pusula-auth-hero-logo {
+  background: #ffffff !important;
+  box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.9), 0 12px 24px -10px rgba(6, 78, 59, 0.4) !important;
+}
+
+main[data-design-style="yilbasi"] .pusula-auth-hero-icon {
+  background: #ffffff !important;
+  color: #e11d48 !important;
+}
+
+.yilbasi-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.82rem;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #f43f5e 0%, #dc2626 100%);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  color: #ffffff !important;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  box-shadow: 0 8px 18px -6px rgba(185, 28, 28, 0.55);
+  margin-bottom: 0.75rem;
+}
+
+.yilbasi-hero-scene-card {
+  position: relative;
+  z-index: 2;
+  border-radius: 22px;
+  background: #ffffff;
+  border: 2.5px solid rgba(255, 255, 255, 0.88);
+  padding: 0;
+  box-shadow:
+    0 22px 44px -16px rgba(6, 78, 59, 0.46),
+    0 4px 12px -2px rgba(15, 36, 27, 0.16);
+  overflow: hidden;
+}
+
+main[data-design-style="yilbasi"] > .max-w-md > div:first-child p {
+  color: #e11d48 !important;
+}
+
+/* ---------------------------------------------------------------------
+   6. AÇIK BEYAZ ZEMİNDE GÖRÜNÜR KAR TANELERİ ANİMASYONU
+   --------------------------------------------------------------------- */
+.yilbasi-snow-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  overflow: hidden;
+  contain: strict;
+}
+
+.yilbasi-flake {
+  position: absolute;
+  top: -28px;
+  will-change: transform, opacity;
+  animation-name: yilbasi-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes yilbasi-snow-fall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--flake-opacity, 0.65);
+  }
+  50% {
+    transform: translate3d(var(--flake-drift, 16px), 52vh, 0) rotate(180deg);
+  }
+  90% {
+    opacity: var(--flake-opacity, 0.65);
+  }
+  100% {
+    transform: translate3d(calc(var(--flake-drift, 16px) * -0.5), 106vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+/* Üst menü modunda kar küresi kartı gizlenir, tek satır korunur */
+@media (min-width: 768px) {
+  .min-h-screen[data-design-style="yilbasi"][data-nav-position="top"] > aside .yilbasi-sidebar-scene {
+    display: none !important;
+  }
+
+  .min-h-screen[data-design-style="yilbasi"][data-nav-position="top"] > aside nav .pl-3.pr-1.pl-3 {
+    background: linear-gradient(160deg, #10b981, #047857) !important;
+    border: 1px solid rgba(255, 255, 255, 0.34) !important;
+  }
+
+  [data-design-style="yilbasi"][data-nav-position="top"] > aside {
+    border-radius: 24px !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      0 18px 36px -18px rgba(4, 120, 87, 0.45) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yilbasi-flake {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+}
+
+@media print {
+  .yilbasi-snow-layer,
+  .yilbasi-sidebar-scene {
+    display: none !important;
+  }
+}

@@ -7,7 +7,7 @@ import { DialogHost } from './components/common/DialogHost';
 import './index.css';
 import './styles/pusula.css';
 import './styles/layout.css';
-import './styles/sivimesh.css';
+import './styles/yilbasi.css';
 import { registerServiceWorker } from './utils/pwa';
 
 const shareToken = /^#ekstre\/([a-f0-9]{64})$/.exec(window.location.hash)?.[1];

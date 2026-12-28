@@ -12,7 +12,7 @@ import { effectiveExpiry } from './licensePolicy';
  * "status" ve "licenseExpiresAt" alanlarını değiştiremez; yalnızca kurucu hesabı değiştirebilir.
  */
 import { serverTimestamp, updateDoc, Timestamp, doc, runTransaction, getDocFromServer, onSnapshot } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import { APP_VERSION } from '../constants';
 import { currentDevice } from '../users/activityTypes';
 import { logError } from '../utils/errorLogger';
@@ -171,10 +171,24 @@ export function subscribeFirmAccess(
 
   callbacks.onLicenseChange?.(readCachedFirmLicense(code));
   let previous = '';
+  let bootstrapAttempted = false;
+  async function bootstrapMissingFirm() {
+    if (bootstrapAttempted || stopped || !navigator.onLine) return;
+    bootstrapAttempted = true;
+    try {
+      const current = auth.currentUser;
+      const fallbackName = (current?.displayName || '').trim() || code;
+      await recordFirmLogin(code, fallbackName);
+      if (!stopped) void verify();
+    } catch (err) {
+      logQuiet(err, 'firmRegistry.bootstrapMissingFirm');
+    }
+  }
   const unsub = onSnapshot(ref, { includeMetadataChanges: true }, snap => {
     if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
     if (!snap.exists()) {
       callbacks.onLicenseChange?.(null);
+      void bootstrapMissingFirm();
       return;
     }
     const data = snap.data();
